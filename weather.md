@@ -1,13 +1,13 @@
-🌵 Arizona Heat Reality — Updated Dec 10, 2026 at 17:45 (Phoenix time)
+🌵 Arizona Heat Reality — Updated Dec 11, 2026 at 10:15 (Phoenix time)
 
 | Condition        | Value                                    |
 |------------------|------------------------------------------|
-| 🌡️ Temperature   | 18.7°C (feels like 15.4°C) |
-| 💧 Humidity      | 22%                              |
-| 💨 Wind          | 4.7 km/h N |
-| ☀️ UV Index      | 0.0                               |
+| 🌡️ Temperature   | 16.0°C (feels like 13.1°C) |
+| 💧 Humidity      | 43%                              |
+| 💨 Wind          | 9.0 km/h E |
+| ☀️ UV Index      | 2.55                               |
 | 🌧️ Precipitation | 0.0 mm                              |
-| 📈 24h Range     | 6.6°C – 23.4°C              |
+| 📈 24h Range     | 7.8°C – 22.2°C              |
 
 🧊 Wait, is this still Phoenix?
 
