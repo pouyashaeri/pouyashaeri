@@ -13,5 +13,10 @@ imgs = []
 for f in files:
     im = Image.open(f).convert("RGB")
     imgs.append(im.resize((width, round(im.height * width / im.width)), Image.LANCZOS))
-imgs[0].save(out, save_all=True, append_images=imgs[1:], duration=int(1000 / fps), loop=0, quality=88, method=4)
-print(f"{out}: {len(imgs)} frames, {round(__import__('os').path.getsize(out) / 1024)} KB")
+import os
+LIMIT = 4.6 * 1024 * 1024      # GitHub's image proxy gives up near 5 MB: step the quality down until the file fits
+for q in (88, 84, 80, 76, 72, 68, 64):
+    imgs[0].save(out, save_all=True, append_images=imgs[1:], duration=int(1000 / fps), loop=0, quality=q, method=4)
+    if os.path.getsize(out) <= LIMIT:
+        break
+print(f"{out}: {len(imgs)} frames, quality {q}, {round(os.path.getsize(out) / 1024)} KB")
