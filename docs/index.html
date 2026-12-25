@@ -317,11 +317,14 @@ function airTemp(dt, h) {
   if (a && a.length === 24 && a.every(v => v != null)) { const i = Math.floor(h) % 24, f = h - Math.floor(h); return a[i] + (a[(i + 1) % 24] - a[i]) * f; }
   return airModel(dt.m, h);
 }
-// FLIR-style iron palette: shade reads violet/purple, then magenta, orange, yellow, white-hot
-const RAMP = [[15, 70, 45, 160], [26, 140, 40, 165], [38, 220, 60, 105], [50, 250, 130, 30], [64, 252, 205, 50], [76, 255, 248, 205]];
-function rampRGB(t) {
-  t = Math.max(RAMP[0][0], Math.min(RAMP[RAMP.length - 1][0], t));
-  for (let i = 0; i < RAMP.length - 1; i++) { const a = RAMP[i], b = RAMP[i + 1]; if (t <= b[0]) { const f = (t - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f]; } }
+// FLIR iron palette for the MRT layer: shade = purple, then red-orange, exposed sunlit ground = yellow, white-hot
+const RAMP = [[15, 75, 35, 160], [24, 135, 30, 160], [32, 215, 55, 80], [38, 248, 120, 30], [45, 252, 205, 45], [62, 255, 240, 130], [76, 255, 252, 215]];
+// air temperature keeps its own calm blue-to-warm scale so it never reads as 'shade'
+const AIRRAMP = [[15, 30, 58, 138], [32, 14, 116, 144], [48, 202, 138, 4], [62, 234, 88, 12], [76, 220, 38, 38]];
+function rampRGB(t, RAMP_ = RAMP) {
+  const RP = RAMP_;
+  t = Math.max(RP[0][0], Math.min(RP[RP.length - 1][0], t));
+  for (let i = 0; i < RP.length - 1; i++) { const a = RP[i], b = RP[i + 1]; if (t <= b[0]) { const f = (t - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f]; } }
 }
 $('bar').style.background = 'linear-gradient(90deg,' + RAMP.map(r => `rgb(${r[1]},${r[2]},${r[3]}) ${(r[0] - 15) / 61 * 100}%`).join(',') + ')';
 
@@ -412,7 +415,7 @@ function apply() {
   $('sun').textContent = S.el > 0 ? `sun elevation ${(S.el / rad).toFixed(1)}° · azimuth ${(S.az / rad).toFixed(0)}°` : 'sun below horizon';
   $('tlabel').textContent = fmtT(hour);
   recompute(S, Ta);
-  const [r, g, b] = rampRGB(Ta); airPlane.material.color.setRGB(r / 255, g / 255, b / 255);
+  const [r, g, b] = rampRGB(Ta, AIRRAMP); airPlane.material.color.setRGB(r / 255, g / 255, b / 255);
   flow.material.color.setRGB(Math.min(1, r / 255 + .35), Math.min(1, g / 255 + .35), Math.min(1, b / 255 + .35));
   drawChart(S, Ta); drawDial(S);
   lastTa = Ta;
