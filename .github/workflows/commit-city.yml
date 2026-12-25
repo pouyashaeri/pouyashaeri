@@ -53,8 +53,8 @@ jobs:
           mkdir rec && cp scripts/record_city.mjs rec/ && cd rec
           npm init -y >/dev/null && npm i playwright >/dev/null
           npx playwright install --with-deps chromium >/dev/null
-          node record_city.mjs "http://localhost:8765/index.html?rec=1" ../frames 80
-          cd .. && python scripts/make_anim.py frames commit-city-3d.webp 1200 10
+          node record_city.mjs "http://localhost:8765/index.html?rec=1" ../frames 120
+          cd .. && python scripts/make_anim.py frames commit-city-3d.webp 1100 10
 
       - name: Publish animation to media branch
         if: hashFiles('commit-city-3d.webp') != ''
