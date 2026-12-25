@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Copyright (c) 2026 Pouya Shaeri. All rights reserved. See LICENSE. No copying or reuse without permission. -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commit City 3D · Pouya Shaeri</title>
+<style>
+  :root { color-scheme: dark; --fg:#e6edf3; --mut:#8b949e; --bg:#0d1117; --pan:rgba(13,17,23,.78); --bd:rgba(255,255,255,.12); }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:#0b1220; color:var(--fg); font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; overflow:hidden; }
+  canvas { display:block; }
+  .panel { position:absolute; background:var(--pan); border:1px solid var(--bd); border-radius:10px; padding:10px 12px; backdrop-filter:blur(6px); }
+  #title { top:12px; left:12px; max-width:420px; }
+  #title h1 { margin:0 0 2px; font-size:17px; }
+  #title p { margin:2px 0; color:var(--mut); }
+  #title a { color:#79c0ff; text-decoration:none; }
+  #ctl { bottom:12px; left:12px; right:12px; display:flex; flex-wrap:wrap; gap:14px 22px; align-items:center; }
+  #ctl label { display:flex; align-items:center; gap:8px; color:var(--mut); }
+  #ctl input[type=range] { width:200px; accent-color:#ffb454; }
+  #ctl input[type=date] { background:#161b22; color:var(--fg); border:1px solid var(--bd); border-radius:6px; padding:3px 6px; font:inherit; }
+  button { background:#238636; color:#fff; border:0; border-radius:6px; padding:5px 12px; font:inherit; cursor:pointer; }
+  button.alt { background:#30363d; }
+  #read { top:12px; right:12px; text-align:right; min-width:250px; }
+  #read .big { font-size:22px; font-weight:700; }
+  #legend { top:128px; right:12px; }
+  #legend div { display:flex; align-items:center; gap:8px; margin:3px 0; }
+  #legend i { width:11px; height:11px; border-radius:2px; display:inline-block; }
+  #bar { height:9px; width:210px; border-radius:5px; margin:6px 0 2px; }
+  #tip { pointer-events:none; display:none; max-width:360px; z-index:5; }
+  #tip b { display:block; margin-bottom:4px; }
+  #tip ul { margin:4px 0 0; padding-left:16px; color:var(--mut); }
+  #chartp { bottom:104px; right:12px; width:400px; padding:8px 10px; }
+  #chartp canvas { width:380px; height:178px; }
+  #chartp .h { color:var(--mut); font-size:11px; margin-bottom:2px; }
+  select { background:#161b22; color:var(--fg); border:1px solid var(--bd); border-radius:6px; padding:3px 6px; font:inherit; }
+  #foot { position:absolute; bottom:104px; left:12px; color:#9aa4af; font-size:11px; max-width:560px; background:var(--pan); border:1px solid var(--bd); border-radius:8px; padding:6px 10px; }
+  #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:30px; }
+  @media (max-width:760px){ #legend,#chartp{display:none} #ctl input[type=range]{width:150px} #foot{display:none} }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="title" class="panel">
+  <h1>🏙️ Commit City</h1>
+  <p id="sub">loading commits…</p>
+  <p>Drag to orbit · scroll to zoom · right-drag to pan · hover a building</p>
+  <p><a href="https://github.com/pouyashaeri/pouyashaeri">← back to profile</a></p>
+</div>
+<div id="read" class="panel">
+  <div class="big" id="clock">--:--</div>
+  <div id="sun" style="color:var(--mut)"></div>
+  <div id="mrt" style="margin-top:4px"></div>
+</div>
+<div id="legend" class="panel">
+  <div style="color:var(--mut)">rows = project type<br>height = commits / week</div>
+  <div id="cats"></div>
+  <div style="color:var(--mut);margin-top:8px">MRT map (ray-cast)</div>
+  <div id="bar"></div>
+  <div style="display:flex;justify-content:space-between;color:var(--mut);font-size:10px;width:210px"><span>cool</span><span id="tmin"></span><span id="tmax"></span><span>hot</span></div>
+</div>
+<div id="chartp" class="panel"><div class="h" id="ch">air temperature vs MRT</div><canvas id="chart"></canvas></div>
+<div id="tip" class="panel"></div>
+<div id="foot">MRT here is a simplified radiation-budget estimate (direct beam via ray casting, sky-view factor, longwave exchange). It illustrates the idea behind my SHaDE-lab work and is <b>not</b> VisionMRT, SOLWEIG, or a validated model.<br>© 2026 Pouya Shaeri. All rights reserved.</div>
+<div id="ctl" class="panel">
+  <button id="play">▶ Play day</button>
+  <label>time <input id="time" type="range" min="0" max="24" step="0.05"><span id="tlabel" style="min-width:48px;color:var(--fg)"></span></label>
+  <label>date <input id="date" type="date"></label>
+  <label>ground <select id="mode"><option value="mrt">MRT</option><option value="air">Air temperature</option><option value="split" selected>Split: air | MRT</option></select></label>
+  <label>divider <input id="split" type="range" min="0" max="1" step="0.005" value="0.35" style="width:120px"></label>
+  <label><input id="tFlow" type="checkbox" checked> air flow</label>
+  <label><input id="tLbl" type="checkbox" checked> labels</label>
+  <button class="alt" id="now">Now (Phoenix)</button>
+  <button class="alt" id="top">Top view</button>
+</div>
+<div id="err"><div>WebGL could not start in this browser.</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const FOOT = 0.62, MAX_H = 3.4, R = 6;   // footprint, max building height, ground samples per cell
+const SIGMA = 5.670374e-8;
+
+// ───────── data ─────────
+let D;
+try { D = await (await fetch('data/commits.json?' + Date.now())).json(); }
+catch (e) { $('sub').textContent = 'could not load data/commits.json'; throw e; }
+const COLS = D.weeks, ROWS = D.categories.length;
+const total = D.counts.flat().reduce((a, b) => a + b, 0);
+const ageH = Math.max(0, (Date.now() - Date.parse(D.generated)) / 36e5);
+$('sub').innerHTML = `<b>${total}</b> commits by @${D.user} · last ${COLS} weeks<br>data refreshed ${ageH < 1 ? 'minutes' : ageH.toFixed(1) + ' h'} ago (GitHub Action, every 3 h)` + (D.demo ? ' · <b style="color:#ff7b72">DEMO DATA</b>' : '');
+$('cats').innerHTML = D.categories.map((c, i) => `<div><i style="background:${c.color}"></i>${c.name} <span style="color:var(--mut)">${D.counts[i].reduce((a, b) => a + b, 0)}</span></div>`).join('');
+
+// ───────── solar position (declination + equation of time + longitude correction, Phoenix = UTC-7) ─────────
+const rad = Math.PI / 180;
+function dayOfYear(d) { return Math.floor((Date.UTC(d.y, d.m - 1, d.d) - Date.UTC(d.y, 0, 0)) / 864e5); }
+function sunPos(date, clockH) {
+  const n = dayOfYear(date), B = 2 * Math.PI * (n - 81) / 364;
+  const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);          // minutes
+  const solarH = clockH + (D.lon + 105) / 15 + eot / 60;
+  const dec = 23.44 * rad * Math.sin(2 * Math.PI * (284 + n) / 365), phi = D.lat * rad, ha = 15 * rad * (solarH - 12);
+  const sinEl = Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha);
+  const el = Math.asin(sinEl);
+  let az = Math.acos(Math.max(-1, Math.min(1, (Math.sin(dec) - sinEl * Math.sin(phi)) / (Math.cos(el) * Math.cos(phi) + 1e-9))));
+  if (ha > 0) az = 2 * Math.PI - az;          // afternoon = west
+  return { el, az, n };
+}
+// three.js axes: +X east, +Y up, +Z south  ->  direction TO the sun:
+const sunVec = ({ el, az }) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+
+// ───────── scene ─────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
+const cx = COLS / 2, cz = ROWS / 2;
+camera.position.set(cx - 6, 20, cz + 26);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(cx, 0.6, cz);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
+controls.minDistance = 4; controls.maxDistance = 110;
+
+const hemi = new THREE.HemisphereLight(0x9db8ff, 0x3a3226, 0.5); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+const sc = sun.shadow.camera; const SPAN = 42; sc.left = -SPAN; sc.right = SPAN; sc.top = SPAN; sc.bottom = -SPAN; sc.near = 1; sc.far = 220;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target); sun.target.position.set(cx, 0, cz);
+
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(2.2, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+scene.add(sunDisc);
+
+// ground (receives real shadow-map shadows when the MRT overlay is off)
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+// buildings: one box per (project type, week) with commits
+const blds = [], meshes = [];
+const mx = Math.max(1, ...D.counts.flat());
+D.counts.forEach((row, ci) => row.forEach((n, w) => {
+  if (n <= 0) return;
+  const h = 0.28 + (MAX_H - 0.28) * Math.sqrt(n / mx);
+  const b = { ci, w, n, h, x0: w + (1 - FOOT) / 2, z0: ci + (1 - FOOT) / 2 };
+  b.x1 = b.x0 + FOOT; b.z1 = b.z0 + FOOT;
+  const col = new THREE.Color(D.categories[ci].color);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(FOOT, h, FOOT),
+    new THREE.MeshStandardMaterial({ color: col, roughness: .55, metalness: .05, emissive: col, emissiveIntensity: .08 }));
+  m.position.set(b.x0 + FOOT / 2, h / 2, b.z0 + FOOT / 2);
+  m.castShadow = true; m.receiveShadow = true; m.userData = b; m.scale.y = 0.001;
+  b.mesh = m; scene.add(m); meshes.push(m); blds.push(b);
+}));
+let grow = 0;
+
+// labels
+function label(text, x, y, z, scale = 1, color = '#c9d1d9') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  const g = c.getContext('2d'); g.font = 'bold 44px ui-monospace,Menlo,monospace'; g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 48);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  s.scale.set(4.4 * scale, 0.82 * scale, 1); s.position.set(x, y, z); return s;
+}
+const labels = new THREE.Group();
+D.categories.forEach((c, i) => labels.add(label(c.name, -2.6, 0.15, i + .5, 1.0, c.color)));
+D.weekStarts.forEach((d, w) => { if (w % 4 === 0) labels.add(label(d.slice(5), w + .5, 0.15, ROWS + 0.9, 0.7, '#8b949e')); });
+scene.add(labels);
+
+// ───────── ray casting: exact ray vs box (slab) ─────────
+function rayHits(ox, oy, oz, dx, dy, dz) {
+  for (let i = 0; i < blds.length; i++) {
+    const b = blds[i];
+    let t0 = 0, t1 = 1e9;
+    // X slab
+    if (Math.abs(dx) < 1e-9) { if (ox < b.x0 || ox > b.x1) continue; } else {
+      let a = (b.x0 - ox) / dx, c = (b.x1 - ox) / dx; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
+    // Y slab (0..h)
+    if (Math.abs(dy) < 1e-9) { if (oy < 0 || oy > b.h) continue; } else {
+      let a = (0 - oy) / dy, c = (b.h - oy) / dy; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
+    // Z slab
+    if (Math.abs(dz) < 1e-9) { if (oz < b.z0 || oz > b.z1) continue; } else {
+      let a = (b.z0 - oz) / dz, c = (b.z1 - oz) / dz; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
+    if (t1 > 1e-4) return true;
+  }
+  return false;
+}
+
+// ground samples (R x R per cell, over the whole grid footprint) + static sky-view factor by hemisphere ray casting
+const GW = COLS * R, GH = ROWS * R, N = GW * GH;
+const gx = new Float32Array(N), gz = new Float32Array(N), svf = new Float32Array(N), onRoof = new Uint8Array(N);
+for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const k = j * GW + i; gx[k] = (i + .5) / R; gz[k] = (j + .5) / R; }
+const HEM = []; // cosine-weighted hemisphere directions (Fibonacci), 5 elevation rings
+{ const M = 40; for (let m = 0; m < M; m++) { const u = (m + .5) / M, phi = m * 2.399963; const s = Math.sqrt(u); HEM.push([Math.cos(phi) * s, Math.sqrt(1 - u), Math.sin(phi) * s]); } }
+for (let k = 0; k < N; k++) {
+  let free = 0; for (const [x, y, z] of HEM) if (!rayHits(gx[k], 0.01, gz[k], x, y, z)) free++;
+  svf[k] = free / HEM.length;        // cosine-weighted => true sky-view factor
+  for (const b of blds) if (gx[k] > b.x0 && gx[k] < b.x1 && gz[k] > b.z0 && gz[k] < b.z1) { onRoof[k] = 1; break; }
+}
+
+// ───────── live air temperature + wind (Open-Meteo: past day, today, forecast) ─────────
+const LIVE = {}; let WIND = { speed: 2, from: 270, live: false }, NOWTA = null;
+try {
+  const ac = new AbortController(); setTimeout(() => ac.abort(), 5000);
+  const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${D.lat}&longitude=${D.lon}&hourly=temperature_2m&current=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms&past_days=2&forecast_days=4&timezone=America%2FPhoenix`, { signal: ac.signal })).json();
+  w.hourly.time.forEach((t, i) => { (LIVE[t.slice(0, 10)] ||= [])[+t.slice(11, 13)] = w.hourly.temperature_2m[i]; });
+  WIND = { speed: w.current.wind_speed_10m, from: w.current.wind_direction_10m, live: true }; NOWTA = w.current.temperature_2m;
+} catch (e) { console.warn('live weather unavailable, using climate normals', e); }
+const dkey = d => `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+
+// ───────── simplified MRT radiation budget ─────────
+const TMAX = [19, 21, 25, 30, 35, 40, 41, 40, 38, 31, 24, 18], TMIN = [7, 9, 12, 16, 21, 26, 29, 28, 24, 17, 10, 6];
+function airModel(month, h) { const mean = (TMAX[month - 1] + TMIN[month - 1]) / 2, amp = (TMAX[month - 1] - TMIN[month - 1]) / 2; return mean + amp * Math.cos(2 * Math.PI * (h - 15) / 24); }
+function mrt(Ta, el, sunlit, sv) {
+  const se = Math.max(Math.sin(el), 0), Tk = Ta + 273.15;
+  const DNI = se > 0.02 ? 1050 * Math.pow(0.78, 1 / Math.max(se, 0.05)) : 0;
+  const Kdiff = 100 * Math.sqrt(se), fp = 0.06 + 0.25 * Math.cos(el);
+  const Lsky = 0.82 * SIGMA * Tk ** 4;
+  const Tg = Tk + (sunlit ? 18 : 4) * Math.sqrt(se), Lg = SIGMA * Tg ** 4;
+  const fs = 0.5 * sv;
+  const Kref = 0.2 * (DNI * se + Kdiff) * 0.5;
+  const S = 0.7 * (Kdiff * fs + Kref + (sunlit ? DNI * fp : 0)) + 0.97 * (Lsky * fs + Lg * (1 - fs));
+  return Math.pow(S / (0.97 * SIGMA), 0.25) - 273.15;
+}
+function airTemp(dt, h) {
+  const a = LIVE[dkey(dt)];
+  if (a && a.length === 24 && a.every(v => v != null)) { const i = Math.floor(h) % 24, f = h - Math.floor(h); return a[i] + (a[(i + 1) % 24] - a[i]) * f; }
+  return airModel(dt.m, h);
+}
+const RAMP = [[15, 30, 58, 138], [32, 14, 116, 144], [48, 202, 138, 4], [62, 234, 88, 12], [76, 220, 38, 38]];
+function rampRGB(t) {
+  t = Math.max(RAMP[0][0], Math.min(RAMP[4][0], t));
+  for (let i = 0; i < 4; i++) { const a = RAMP[i], b = RAMP[i + 1]; if (t <= b[0]) { const f = (t - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f]; } }
+}
+$('bar').style.background = 'linear-gradient(90deg,' + RAMP.map(r => `rgb(${r[1]},${r[2]},${r[3]}) ${(r[0] - 15) / 61 * 100}%`).join(',') + ')';
+
+const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH;
+const cg = cv.getContext('2d'), img = cg.createImageData(GW, GH);
+const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+const mrtPlane = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .95 }));
+mrtPlane.rotation.x = -Math.PI / 2; mrtPlane.position.set(COLS / 2, 0.012, ROWS / 2); scene.add(mrtPlane);
+renderer.localClippingEnabled = true;
+const airPlane = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS), new THREE.MeshBasicMaterial({ color: 0x888888, transparent: true, opacity: .95 }));
+airPlane.rotation.x = -Math.PI / 2; airPlane.position.set(COLS / 2, 0.011, ROWS / 2); scene.add(airPlane);
+const pAir = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0), pMrt = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+const divider = new THREE.Mesh(new THREE.PlaneGeometry(ROWS + 1, 4.2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .16, side: THREE.DoubleSide, depthWrite: false }));
+divider.rotation.y = Math.PI / 2; divider.position.set(0, 2.1, ROWS / 2); scene.add(divider);
+function setMode() {
+  const m = $('mode').value, sx = $('split').value * COLS;
+  pAir.constant = sx; pMrt.constant = -sx; divider.position.x = sx;
+  airPlane.visible = m !== 'mrt'; mrtPlane.visible = m !== 'air'; divider.visible = m === 'split';
+  airPlane.material.clippingPlanes = m === 'split' ? [pAir] : []; mrtPlane.material.clippingPlanes = m === 'split' ? [pMrt] : [];
+  $('split').disabled = m !== 'split';
+}
+// air-flow particles: drift with the real wind, coloured by the real air temperature (air is smooth; radiation is not)
+const FN = 900, fpos = new Float32Array(FN * 3), fgeo = new THREE.BufferGeometry();
+const FX = [-5, COLS + 5], FZ = [-4, ROWS + 4];
+for (let i = 0; i < FN; i++) { fpos[i * 3] = FX[0] + Math.random() * (FX[1] - FX[0]); fpos[i * 3 + 1] = .15 + Math.random() * 3.3; fpos[i * 3 + 2] = FZ[0] + Math.random() * (FZ[1] - FZ[0]); }
+fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3));
+const flow = new THREE.Points(fgeo, new THREE.PointsMaterial({ size: .09, transparent: true, opacity: .75, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff }));
+scene.add(flow);
+function stepFlow(dt, t) {
+  const to = (WIND.from + 180) * rad, sp = Math.max(.6, WIND.speed) * 1.1;      // visual speed, scaled up
+  const vx = Math.sin(to) * sp, vz = -Math.cos(to) * sp;
+  for (let i = 0; i < FN; i++) {
+    const k = i * 3;
+    fpos[k] += vx * dt + Math.sin(t * .7 + i) * .004; fpos[k + 2] += vz * dt + Math.cos(t * .6 + i * 1.7) * .004; fpos[k + 1] += Math.sin(t * .5 + i * .3) * .002;
+    if (fpos[k] < FX[0]) fpos[k] = FX[1]; if (fpos[k] > FX[1]) fpos[k] = FX[0];
+    if (fpos[k + 2] < FZ[0]) fpos[k + 2] = FZ[1]; if (fpos[k + 2] > FZ[1]) fpos[k + 2] = FZ[0];
+  }
+  fgeo.attributes.position.needsUpdate = true;
+}
+let mrtField = new Float32Array(N), lastT = { sunlit: NaN, shade: NaN };
+
+function recompute(S, Ta) {
+  const d = sunVec(S), up = S.el > 0.005;
+  let lo = 1e9, hi = -1e9;
+  for (let k = 0; k < N; k++) {
+    const sunlit = up && !rayHits(gx[k], 0.01, gz[k], d.x, d.y, d.z);   // true ray cast toward the sun
+    const t = mrt(Ta, S.el, sunlit, svf[k]); mrtField[k] = t;
+    if (onRoof[k]) { img.data[k * 4 + 3] = 0; continue; }
+    const [r, g, b] = rampRGB(t); img.data[k * 4] = r; img.data[k * 4 + 1] = g; img.data[k * 4 + 2] = b; img.data[k * 4 + 3] = 255;
+    if (t < lo) lo = t; if (t > hi) hi = t;
+  }
+  cg.putImageData(img, 0, 0); tex.needsUpdate = true;
+  $('tmin').textContent = lo.toFixed(0) + '°'; $('tmax').textContent = hi.toFixed(0) + '°';
+  const mean = f => { let s = 0, c = 0; for (let k = 0; k < N; k++) if (!onRoof[k] && f(k)) { s += mrtField[k]; c++; } return c ? s / c : NaN; };
+  const shaded = k => mrtField[k] < mrt(Ta, S.el, true, 1) - 4;
+  $('mrt').innerHTML = `Ta ≈ ${Ta.toFixed(0)}°C<br>mean MRT <b>${mean(() => true).toFixed(0)}°C</b> · sunlit ≈ <b style="color:#ff9f6e">${mean(k => !shaded(k)).toFixed(0)}°C</b> · shade ≈ <b style="color:#6ec6ff">${(v => isNaN(v) ? '–' : v.toFixed(0) + '°C')(mean(shaded))}</b>`;
+}
+
+// ───────── state / UI ─────────
+const ph = new Date(Date.now() - 7 * 36e5);
+let date = { y: ph.getUTCFullYear(), m: ph.getUTCMonth() + 1, d: ph.getUTCDate() };
+let hour = ph.getUTCHours() + ph.getUTCMinutes() / 60;
+const qp = new URLSearchParams(location.search);
+if (qp.get('t')) hour = +qp.get('t');
+else if (sunPos(date, hour).el < 0.05) hour = 14;           // open in daylight, never in the dark
+const pad = n => String(n).padStart(2, '0');
+const fmtT = h => `${pad(Math.floor(h))}:${pad(Math.floor((h % 1) * 60))}`;
+$('date').value = `${date.y}-${pad(date.m)}-${pad(date.d)}`;
+$('time').value = hour;
+
+let dirty = true, playing = false, last = performance.now();
+function apply() {
+  const S = sunPos(date, hour), v = sunVec(S), Ta = airTemp(date, hour);
+  sun.position.copy(sun.target.position).addScaledVector(v, 100);
+  const day = S.el > 0;
+  sun.intensity = day ? 3.2 * Math.min(1, Math.sin(S.el) * 3 + .05) : 0;
+  sun.color.setHSL(.11, day ? Math.max(0, 1 - Math.sin(S.el) * 1.6) * .8 : 0, .85 + Math.min(1, Math.sin(Math.max(S.el, 0)) * 2) * .15);
+  hemi.intensity = day ? .25 + .45 * Math.min(1, Math.sin(S.el) * 3) : .12;
+  const f = Math.max(0, Math.min(1, (S.el / rad + 6) / 30));
+  const sky = new THREE.Color().lerpColors(new THREE.Color(0x05080f), new THREE.Color(0x6fa3e6), f);
+  scene.background = sky; ground.material.color.setRGB(.2 + .12 * f, .22 + .12 * f, .26 + .12 * f);
+  sunDisc.position.copy(sun.target.position).addScaledVector(v, 90); sunDisc.visible = S.el > -0.03;
+  $('clock').textContent = fmtT(hour) + '  ' + `${date.y}-${pad(date.m)}-${pad(date.d)}`;
+  $('sun').textContent = S.el > 0 ? `sun elevation ${(S.el / rad).toFixed(1)}° · azimuth ${(S.az / rad).toFixed(0)}°` : 'sun below horizon';
+  $('tlabel').textContent = fmtT(hour);
+  recompute(S, Ta);
+  const [r, g, b] = rampRGB(Ta); airPlane.material.color.setRGB(r / 255, g / 255, b / 255);
+  flow.material.color.setRGB(Math.min(1, r / 255 + .35), Math.min(1, g / 255 + .35), Math.min(1, b / 255 + .35));
+  drawChart(S, Ta);
+}
+function drawChart(S, Ta) {
+  const cvs = $('chart'), dpr = Math.min(devicePixelRatio, 2), W = 380, H = 178;
+  if (cvs.width !== W * dpr) { cvs.width = W * dpr; cvs.height = H * dpr; }
+  const g = cvs.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const hs = [], ta = [], ms = [], mh = [], el = [];
+  for (let h = 0; h <= 24.001; h += .25) { const sp = sunPos(date, h % 24), t = airTemp(date, h % 24); hs.push(h); ta.push(t); el.push(sp.el);
+    ms.push(mrt(t, sp.el, true, 1)); mh.push(mrt(t, sp.el, false, .55)); }
+  const lo = Math.floor(Math.min(...ta, ...mh) / 5) * 5 - 2, hi = Math.ceil(Math.max(...ms) / 5) * 5 + 2;
+  const L = 30, Rr = 8, T = 8, B = 22, X = h => L + (W - L - Rr) * h / 24, Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  g.fillStyle = 'rgba(255,255,255,.04)'; hs.forEach((h, i) => { if (el[i] > 0) g.fillRect(X(h), T, X(.25) - X(0) + .5, H - T - B); });
+  g.strokeStyle = 'rgba(255,255,255,.08)'; g.fillStyle = '#8b949e'; g.font = '10px ui-monospace,monospace'; g.textAlign = 'right';
+  for (let v = Math.ceil(lo / 10) * 10; v <= hi; v += 10) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - Rr, Y(v)); g.stroke(); g.fillText(v + '°', L - 4, Y(v) + 3); }
+  g.textAlign = 'center'; [0, 6, 12, 18, 24].forEach(h => g.fillText(String(h).padStart(2, '0'), X(h), H - 8));
+  g.beginPath(); hs.forEach((h, i) => g[i ? 'lineTo' : 'moveTo'](X(h), Y(ms[i]))); for (let i = hs.length - 1; i >= 0; i--) g.lineTo(X(hs[i]), Y(ta[i]));
+  g.closePath(); const gr = g.createLinearGradient(0, T, 0, H - B); gr.addColorStop(0, 'rgba(255,120,60,.45)'); gr.addColorStop(1, 'rgba(255,120,60,.05)'); g.fillStyle = gr; g.fill();
+  const line = (arr, col, w, dash) => { g.beginPath(); hs.forEach((h, i) => g[i ? 'lineTo' : 'moveTo'](X(h), Y(arr[i]))); g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.stroke(); g.setLineDash([]); };
+  line(mh, '#6ec6ff', 1.6, [4, 3]); line(ms, '#ff9f6e', 2.2); line(ta, '#ffffff', 2.4);
+  const cx = X(hour); g.strokeStyle = 'rgba(255,209,102,.9)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, T); g.lineTo(cx, H - B); g.stroke();
+  const ms0 = mrt(Ta, S.el, true, 1), dot = (v, c) => { g.fillStyle = c; g.beginPath(); g.arc(cx, Y(v), 3.5, 0, 7); g.fill(); };
+  dot(ms0, '#ff9f6e'); dot(Ta, '#fff');
+  const src = LIVE[dkey(date)] ? 'Open-Meteo' : 'climate model';
+  $('ch').innerHTML = `<span style="color:#fff">━ air temp</span> (${src}) · <span style="color:#ff9f6e">━ MRT in sun</span> · <span style="color:#6ec6ff">┅ MRT in shade</span>`;
+  const d = ms0 - Ta;
+  $('mrt').innerHTML += `<br>open sun: MRT <b style="color:#ff9f6e">${ms0.toFixed(0)}°C</b> vs air <b>${Ta.toFixed(0)}°C</b> → <b>${d >= 0 ? '+' : ''}${d.toFixed(0)}°C</b> you feel`;
+}
+$('time').oninput = e => { hour = +e.target.value; dirty = true; };
+$('date').onchange = e => { const [y, m, d] = e.target.value.split('-').map(Number); if (y) { date = { y, m, d }; dirty = true; } };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '⏸ Pause' : '▶ Play day'; if (playing && hour > 19) hour = 5; };
+$('now').onclick = () => { const p = new Date(Date.now() - 7 * 36e5); date = { y: p.getUTCFullYear(), m: p.getUTCMonth() + 1, d: p.getUTCDate() }; hour = p.getUTCHours() + p.getUTCMinutes() / 60; $('date').value = `${date.y}-${pad(date.m)}-${pad(date.d)}`; $('time').value = hour; dirty = true; };
+$('top').onclick = () => { camera.position.set(cx, 55, cz + .01); controls.target.set(cx, 0, cz); };
+$('mode').onchange = setMode; $('split').oninput = setMode; setMode();
+$('tFlow').onchange = e => { flow.visible = e.target.checked; };
+$('tLbl').onchange = e => { labels.visible = e.target.checked; };
+
+// hover: building info + ground MRT probe
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let hov = null;
+renderer.domElement.addEventListener('pointermove', e => {
+  mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(meshes)[0], tip = $('tip');
+  if (hov && hov !== (hit && hit.object)) hov.material.emissiveIntensity = .08;
+  hov = hit ? hit.object : null;
+  if (hov) {
+    hov.material.emissiveIntensity = .6;
+    const b = hov.userData, ws = D.weekStarts[b.w], msgs = (D.messages[`${b.ci},${b.w}`] || []);
+    tip.innerHTML = `<b style="color:${D.categories[b.ci].color}">${D.categories[b.ci].name}</b>week of ${ws} · <b style="display:inline">${b.n}</b> commits` +
+      (msgs.length ? '<ul>' + msgs.map(m => `<li>${m.replace(/[<>&]/g, '')}</li>`).join('') + '</ul>' : '');
+  } else {
+    const p = new THREE.Vector3(); ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p);
+    if (p && p.x > 0 && p.x < COLS && p.z > 0 && p.z < ROWS) {
+      const k = Math.floor(p.z * R) * GW + Math.floor(p.x * R);
+      tip.innerHTML = `<b>ground probe</b>MRT ≈ ${mrtField[k].toFixed(1)}°C · sky-view factor ${svf[k].toFixed(2)}`;
+    } else { tip.style.display = 'none'; return; }
+  }
+  tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 380, e.clientX + 16) + 'px'; tip.style.top = Math.min(innerHeight - 140, e.clientY + 16) + 'px';
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+renderer.setAnimationLoop(() => {
+  const now = performance.now(), dt = (now - last) / 1000; last = now;
+  if (grow < 1) { grow = Math.min(1, grow + dt / 1.6); const e = 1 - Math.pow(1 - grow, 3); blds.forEach((b, i) => { const s = Math.max(.001, Math.min(1, e * 1.6 - (b.w / COLS) * .6)); b.mesh.scale.y = s; b.mesh.position.y = b.h * s / 2; }); }
+  if (playing) { hour += dt * 1.2; if (hour > 24) hour = 0; $('time').value = hour; dirty = true; }
+  if (dirty) { dirty = false; apply(); }
+  if (flow.visible) stepFlow(Math.min(dt, .05), now / 1000);
+  controls.update(); renderer.render(scene, camera);
+});
+window.__ready = true;
+</script>
+</body>
+</html>

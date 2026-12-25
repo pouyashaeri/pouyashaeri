@@ -17,6 +17,7 @@ Usage:
     python scripts/commit_city.py --demo --frame 12 --out preview.svg   # static single frame
 """
 import argparse
+import json
 import math
 import os
 import random
@@ -84,6 +85,7 @@ def fetch_counts(today):
             page += 1
 
     counts = [[0] * WEEKS for _ in CATEGORIES]
+    msgs = {}
     repos = list(paged(f"https://api.github.com/users/{USER}/repos", {"type": "owner"}))
     if include_private and token:
         repos += [r for r in paged("https://api.github.com/user/repos", {"affiliation": "owner"}) if r["private"]]
@@ -105,7 +107,10 @@ def fetch_counts(today):
                 continue
             cat = repo_cat if repo_cat != DEFAULT_CAT else classify(msg)
             counts[cat][w] += 1
-    return counts
+            lst = msgs.setdefault(f"{cat},{w}", [])
+            if len(lst) < 5:
+                lst.append(msg.splitlines()[0][:90])
+    return counts, msgs
 
 
 def demo_counts():
@@ -116,7 +121,7 @@ def demo_counts():
         for w in range(WEEKS):
             if rnd.random() < 0.72:
                 counts[ci][w] = int(max(0, rnd.gauss(8, 7)) * level * (0.5 + w / WEEKS))
-    return counts
+    return counts, {}
 
 
 # ───────────────────────────── sun ───────────────────────────────
@@ -367,17 +372,30 @@ def main():
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--frame", type=int, default=None, help="render one static frame (preview)")
     ap.add_argument("--out", default="assets/commit-city.svg")
+    ap.add_argument("--json", default=None, help="also write the data for the interactive 3D page")
     args = ap.parse_args()
 
     today = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=7)  # Phoenix = UTC-7, no DST
     if args.demo:
-        counts = demo_counts()
+        counts, msgs = demo_counts()
     else:
         try:
-            counts = fetch_counts(today)
+            counts, msgs = fetch_counts(today)
         except Exception as e:  # keep the previous SVG if GitHub is unreachable
             print(f"commit_city: could not fetch commits ({e}); leaving existing SVG untouched", file=sys.stderr)
             return 0
+    if args.json:
+        monday = (today - timedelta(days=today.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+        data = {
+            "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "user": USER, "weeks": WEEKS, "lat": LAT, "lon": -112.0116,
+            "weekStarts": [(monday - timedelta(weeks=WEEKS - 1 - i)).strftime("%Y-%m-%d") for i in range(WEEKS)],
+            "categories": [{"name": n, "color": c} for n, c, _ in CATEGORIES],
+            "counts": counts, "messages": msgs, "demo": bool(args.demo),
+        }
+        os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(data, f, separators=(",", ":"))
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     svg = render(counts, today, args.frame)
     with open(args.out, "w", encoding="utf-8") as f:

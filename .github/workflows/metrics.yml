@@ -25,19 +25,13 @@ jobs:
       - name: Fetch Arizona weather
         run: python scripts/weather.py
 
-      # 3b Generate the Commit City SVG from my commits
-      - name: Build Commit City
-        env:
-          GH_TOKEN: ${{ secrets.METRICS_TOKEN || github.token }}
-        run: python scripts/commit_city.py
-
       # 4️⃣ Commit weather.png and weather.md back to repo
       - name: Commit weather files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add weather.png weather.md assets/commit-city.svg
-          git diff --cached --quiet || git commit -m "chore: update weather + commit city [skip ci]"
+          git add weather.png weather.md
+          git diff --cached --quiet || git commit -m "chore: update Arizona weather [skip ci]"
           git push
 
       # 5️⃣ Generate GitHub metrics SVG
