@@ -43,6 +43,12 @@
   #divlbl .a { color:#8ec9ff; } #divlbl .m { color:#ffb36b; } #divlbl .bar { color:#fff; opacity:.7; margin:0 8px; }
   body.rec #ctl, body.rec #foot, body.rec #tip { display:none !important; }
   body.rec #title p:nth-of-type(2), body.rec #title p:nth-of-type(3) { display:none; }
+  body.rec .panel { background:#0f1520; backdrop-filter:none; -webkit-backdrop-filter:none; }
+  #prog { display:none; position:absolute; left:50%; bottom:16px; width:300px; transform:translateX(-50%); color:#8b949e; font-size:11px; }
+  #prog .t { height:4px; border-radius:2px; background:rgba(255,255,255,.18); position:relative; margin-bottom:5px; }
+  #prog .t i { position:absolute; top:-3px; width:10px; height:10px; border-radius:50%; background:#ffb454; transform:translateX(-50%); }
+  #prog .l { display:flex; justify-content:space-between; }
+  body.rec #prog { display:block; }
   body.rec #legend { display:none; }
   body.rec #dial { top:auto; bottom:10px; left:10px; }
   body.rec #chartp { bottom:10px; right:10px; transform:scale(.82); transform-origin:bottom right; }
@@ -83,6 +89,7 @@ addEventListener("unhandledrejection", e => { const x = document.getElementById(
 <div id="chartp" class="panel"><div class="h" id="ch">air temperature vs MRT</div><canvas id="chart"></canvas></div>
 <div id="dial" class="panel"><canvas id="dialc"></canvas><div class="c" id="dialt">sun position</div></div>
 <div id="divlbl"><span class="a">AIR TEMPERATURE</span><span class="bar">|</span><span class="m">MRT: what you feel</span></div>
+<div id="prog"><div class="t"><i id="progdot"></i></div><div class="l"><span id="p0"></span><span id="p1"></span></div></div>
 <div id="tip" class="panel"></div>
 <div id="foot">MRT here is a simplified radiation-budget estimate (direct beam via ray casting, sky-view factor, longwave exchange). It illustrates the idea behind my SHaDE-lab work and is <b>not</b> VisionMRT, SOLWEIG, or a validated model.<br>© 2026 Pouya Shaeri. All rights reserved.</div>
 <div id="ctl" class="panel">
@@ -95,6 +102,7 @@ addEventListener("unhandledrejection", e => { const x = document.getElementById(
   <label><input id="tLbl" type="checkbox" checked> labels</label>
   <button class="alt" id="now">Now (Phoenix)</button>
   <button class="alt" id="top">Top view</button>
+  <button class="alt" id="snakeBtn">Release the snake</button>
 </div>
 <div id="err"><div>WebGL could not start in this browser.</div></div>
 
@@ -233,6 +241,50 @@ D.counts.forEach((row, ci) => row.forEach((n, w) => {
 
 let grow = 0;
 
+// ───────── the snake: crawls through the year eating the low-contribution objects (trees, shade structures) ─────────
+const EDIBLE = blds.filter(b => b.kind !== 'building').sort((a, b) => a.w - b.w || (a.w % 2 ? b.ci - a.ci : a.ci - b.ci));
+const PATH = [[-2.5, ROWS / 2]];
+EDIBLE.forEach(b => PATH.push([b.w + .5, b.ci + .5]));
+PATH.push([COLS + 2.5, ROWS / 2]);
+const CUM = [0]; for (let i = 1; i < PATH.length; i++) CUM.push(CUM[i - 1] + Math.hypot(PATH[i][0] - PATH[i - 1][0], PATH[i][1] - PATH[i - 1][1]));
+const SL = CUM[CUM.length - 1];
+EDIBLE.forEach((b, k) => { b.eatS = CUM[k + 1]; });
+function pathPos(s) {
+  s = Math.max(0, Math.min(SL, s));
+  let lo = 0, hi = CUM.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (CUM[m] <= s) lo = m; else hi = m; }
+  const f = (s - CUM[lo]) / Math.max(1e-6, CUM[hi] - CUM[lo]);
+  return [PATH[lo][0] + (PATH[hi][0] - PATH[lo][0]) * f, PATH[lo][1] + (PATH[hi][1] - PATH[lo][1]) * f];
+}
+const SEG = 16, SGAP = .34, snake = new THREE.Group(); scene.add(snake);
+const segs = [];
+for (let i = 0; i < SEG; i++) {
+  const r = .27 - i * .0085, col = new THREE.Color(0xff5db1).lerp(new THREE.Color(0x6d28d9), i / (SEG - 1));
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), new THREE.MeshStandardMaterial({ color: col, roughness: .35, emissive: col, emissiveIntensity: .25 }));
+  m.castShadow = true; snake.add(m); segs.push(m);
+}
+const eyeM = new THREE.MeshBasicMaterial({ color: 0xffffff }), pupM = new THREE.MeshBasicMaterial({ color: 0x111111 });
+const eyes = [-1, 1].map(sd => { const e = new THREE.Mesh(new THREE.SphereGeometry(.07, 10, 8), eyeM), p = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), pupM); p.position.z = .05; e.add(p); snake.add(e); e.userData.sd = sd; return e; });
+snake.visible = false;
+let snakeActive = false;
+// p in [0,1]: place the snake and eat everything its head has reached. Returns head x.
+function snakeAt(p) {
+  snakeActive = true; snake.visible = true;
+  const s = p * SL;
+  segs.forEach((m, i) => { const [x, z] = pathPos(s - i * SGAP); m.position.set(x, .3 + .05 * Math.sin(s * 3 - i * .7), z); });
+  const [hx, hz] = pathPos(s), [fx, fz] = pathPos(s + .25), ang = Math.atan2(fx - hx, fz - hz);
+  eyes.forEach(e => { e.position.set(hx + Math.cos(ang) * e.userData.sd * .13 + Math.sin(ang) * .16, .45, hz - Math.sin(ang) * e.userData.sd * .13 + Math.cos(ang) * .16); e.rotation.y = ang; });
+  for (const b of EDIBLE) {
+    const d = s - b.eatS, es = d < 0 ? 1 : Math.max(0, 1 - d / .7);
+    b.mesh.scale.set(es, es < 1 ? es : b.mesh.scale.y, es); b.mesh.visible = es > .02;
+    b.shapes.forEach(sh => { sh.off = es < .5; });
+  }
+  return hx;
+}
+function snakeReset() {
+  snakeActive = false; snake.visible = false;
+  for (const b of EDIBLE) { b.mesh.scale.set(1, 1, 1); b.mesh.visible = true; b.shapes.forEach(sh => { sh.off = false; }); }
+}
+
 // labels
 function label(text, x, y, z, scale = 1, color = '#c9d1d9') {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
@@ -250,6 +302,7 @@ scene.add(labels);
 function rayHits(ox, oy, oz, dx, dy, dz) {
   for (let i = 0; i < SH.length; i++) {
     const b = SH[i];
+    if (b.off) continue;                       // eaten by the snake: no longer casts shade
     if (b.t === 's') {   // sphere (tree canopy)
       const ex = ox - b.cx, ey = oy - b.cy, ez = oz - b.cz, bb = ex * dx + ey * dy + ez * dz, cc = ex * ex + ey * ey + ez * ez - b.r * b.r, disc = bb * bb - cc;
       if (disc >= 0 && -bb + Math.sqrt(disc) > 1e-4) return true;
@@ -458,6 +511,8 @@ $('play').onclick = () => { playing = !playing; $('play').textContent = playing 
 $('now').onclick = () => { const p = new Date(Date.now() - 7 * 36e5); date = { y: p.getUTCFullYear(), m: p.getUTCMonth() + 1, d: p.getUTCDate() }; hour = p.getUTCHours() + p.getUTCMinutes() / 60; $('date').value = `${date.y}-${pad(date.m)}-${pad(date.d)}`; $('time').value = hour; dirty = true; };
 $('top').onclick = () => { camera.position.set(cx, 55, cz + .01); controls.target.set(cx, 0, cz); };
 $('mode').onchange = setMode; $('split').oninput = setMode; setMode();
+let snakeT = -1;
+$('snakeBtn').onclick = () => { if (snakeT >= 0) { snakeT = -1; snakeReset(); dirty = true; $('snakeBtn').textContent = 'Release the snake'; } else { snakeT = 0; $('snakeBtn').textContent = 'Stop the snake'; } };
 $('tFlow').onchange = e => { flow.visible = e.target.checked; };
 $('tLbl').onchange = e => { labels.visible = e.target.checked; };
 
@@ -489,6 +544,7 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = (now - last) / 1000; last = now;
   if (grow < 1) { grow = Math.min(1, grow + dt / 1.6); const e = 1 - Math.pow(1 - grow, 3); blds.forEach(b => { b.mesh.scale.y = Math.max(.001, Math.min(1, e * 1.6 - (b.w / COLS) * .6)); }); }
+  if (snakeT >= 0) { snakeT += dt / 28; if (snakeT > 1.08) { snakeT = -1; snakeReset(); $('snakeBtn').textContent = 'Release the snake'; } else snakeAt(Math.min(1, snakeT)); dirty = true; }
   if (playing) { hour += dt * 1.2; if (hour > 24) hour = 0; $('time').value = hour; dirty = true; }
   if (dirty) { dirty = false; apply(); }
   if (flow.visible) stepFlow(Math.min(dt, .05), now / 1000);
@@ -499,18 +555,28 @@ if (qp.get('rec')) document.body.classList.add('rec');
 const daylight = (() => { let a = null, b = null; for (let t = 0; t < 24; t += .25) if (sunPos(date, t).el > 13 * rad) { if (a === null) a = t; b = t; } return [a ?? 9, b ?? 17]; })();
 window.__frame = (i, n) => {
   grow = 1; blds.forEach(o => { o.mesh.scale.y = 1; });
-  const f = i / n, ph = 0.5 - 0.5 * Math.cos(f * Math.PI * 2);                       // 0 -> 1 -> 0, seamless loop
-  const th = -0.5 + 0.17 * Math.sin(f * Math.PI * 2), R = 19, Hc = 10.8 + 0.7 * Math.sin(f * Math.PI * 2 + 1);
-  const tx = COLS * (.36 + .2 * ph);                                                // fly along the year, past -> present -> past
+  // one pass through the whole year: first week -> latest week (short holds at both ends), sun rises and sets once on the way
+  const hold = 5, u = Math.min(1, Math.max(0, (i - hold) / (n - 1 - 2 * hold))), e = u;
+  const hx = snakeAt(u);                                           // the snake eats its way through the year; the camera rides along
+  const th = -0.45 + 0.12 * Math.sin(u * Math.PI), R = 20, Hc = 11.5;
+  const tx = Math.min(COLS * .92, Math.max(COLS * .08, hx + 3));
   camera.position.set(tx + R * Math.sin(th), Hc, cz + .6 + R * Math.cos(th));
   controls.target.set(tx, 0.5, cz + .3); controls.update();
-  $('split').value = Math.min(1, Math.max(0, (tx + 5 * Math.sin(f * Math.PI * 2)) / COLS)); setMode(); divider.visible = false;   // air | MRT divider sweeps back and forth
-  hour = daylight[0] + (daylight[1] - daylight[0]) * (0.5 - 0.5 * Math.cos(f * Math.PI * 2));   // sun rises, peaks, and returns
+  $('split').value = Math.min(1, (tx + 5) / COLS); setMode(); divider.visible = false;          // air | MRT divider rides just ahead of the camera
+  const fm = d => new Date(d + 'T12:00:00').toLocaleString('en', { month: 'short', year: 'numeric' });
+  $('p0').textContent = fm(D.weekStarts[0]); $('p1').textContent = fm(D.weekStarts[COLS - 1]); $('progdot').style.left = (e * 100) + '%';
+  hour = daylight[0] + (daylight[1] - daylight[0]) * u;
   $('time').value = hour; apply(); dirty = false;
-  // keep the top-right readout steady: refresh its numbers only every 5th frame, hold them in between
-  const ro = ['clock', 'sun', 'mrt', 'dialt'];
-  if (i % 5 === 0 || !window.__roSaved) window.__roSaved = ro.map(k => $(k).innerHTML);
-  else ro.forEach((k, j) => { $(k).innerHTML = window.__roSaved[j]; });
+  // The top-right panel is STATIC in the recording (midday values for the day): changing digits re-encode differently
+  // every frame and shimmer. All motion stays graphical: sun dial, chart cursor, progress bar.
+  if (!window.__noon) {
+    let bh = 12, be = -9; for (let t = 6; t <= 18; t += .1) { const e2 = sunPos(date, t).el; if (e2 > be) { be = e2; bh = t; } }
+    const Tn = airTemp(date, bh), ms = mrt(Tn, be, true, 1);
+    window.__noon = { Tn, html: { clock: `Midday in Phoenix · ${dkey(date)}`, sun: `sun elevation ${(be / rad).toFixed(0)}° at noon`,
+      mrt: `air <b>${Tn.toFixed(0)}°C</b> · MRT in open sun <b style="color:#ff9f6e">${ms.toFixed(0)}°C</b><br>the sun adds <b>+${(ms - Tn).toFixed(0)}°C</b> you feel`, dialt: 'sun path today' } };
+  }
+  for (const k of ['clock', 'sun', 'mrt', 'dialt']) $(k).innerHTML = window.__noon.html[k];
+  $('clock').style.fontSize = '15px'; lastTa = window.__noon.Tn;
   renderer.render(scene, camera); placeDivLabel();
 };
 window.__ready = true;
