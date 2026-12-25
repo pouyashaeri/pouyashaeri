@@ -332,14 +332,17 @@ mrtPlane.rotation.x = -Math.PI / 2; mrtPlane.position.set(COLS / 2, 0.012, ROWS 
 renderer.localClippingEnabled = true;
 const airPlane = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS), new THREE.MeshBasicMaterial({ color: 0x888888, transparent: true, opacity: .95 }));
 airPlane.rotation.x = -Math.PI / 2; airPlane.position.set(COLS / 2, 0.011, ROWS / 2); scene.add(airPlane);
+// the air side stays one flat air-temperature colour, but real sun shadows still fall on it (shade is shade, even where only air is shown)
+const airShade = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS), new THREE.ShadowMaterial({ opacity: .42 }));
+airShade.rotation.x = -Math.PI / 2; airShade.position.set(COLS / 2, 0.013, ROWS / 2); airShade.receiveShadow = true; scene.add(airShade);
 const pAir = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0), pMrt = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
 const divider = new THREE.Mesh(new THREE.PlaneGeometry(ROWS + 1, 4.2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .16, side: THREE.DoubleSide, depthWrite: false }));
 divider.rotation.y = Math.PI / 2; divider.position.set(0, 2.1, ROWS / 2); scene.add(divider);
 function setMode() {
   const m = $('mode').value, sx = $('split').value * COLS;
   pAir.constant = sx; pMrt.constant = -sx; divider.position.x = sx;
-  airPlane.visible = m !== 'mrt'; mrtPlane.visible = m !== 'air'; divider.visible = m === 'split';
-  airPlane.material.clippingPlanes = m === 'split' ? [pAir] : []; mrtPlane.material.clippingPlanes = m === 'split' ? [pMrt] : [];
+  airPlane.visible = airShade.visible = m !== 'mrt'; mrtPlane.visible = m !== 'air'; divider.visible = m === 'split';
+  airPlane.material.clippingPlanes = airShade.material.clippingPlanes = m === 'split' ? [pAir] : []; mrtPlane.material.clippingPlanes = m === 'split' ? [pMrt] : [];
   $('split').disabled = m !== 'split';
 }
 // air-flow particles: drift with the real wind, coloured by the real air temperature (air is smooth; radiation is not)
