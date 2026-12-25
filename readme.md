@@ -18,11 +18,11 @@ I design and build intelligent systems that combine data-driven learning with sc
 
 ## Commit City
 
-Most profiles have a contribution graph. Mine is a city.
-
-Every day is a lot: 1-2 contributions grow a tree, 3-5 a shade structure, 6+ a building. A real sun crosses the sky, everything casts ray-traced shadows, and the ground shows how hot it feels. [Open the live 3D version.](https://pouyashaeri.github.io/pouyashaeri/)
-
-<a href="https://pouyashaeri.github.io/pouyashaeri/"><img src="https://raw.githubusercontent.com/pouyashaeri/pouyashaeri/media/commit-city-3d.webp" alt="Commit City in 3D: my contributions as trees, shade structures and buildings, with ray-traced sun shadows and air temperature versus MRT. Click to explore it live." /></a>
+<p>
+My contributions, built as a city: a day with 1-2 contributions grows a tree, 3-5 a shade structure, 6+ a building. A real sun crosses the sky, everything casts ray-traced shadows, and the ground shows how hot it feels. <a href="https://pouyashaeri.github.io/pouyashaeri/">Open the live 3D version.</a>
+<br>
+<a href="https://pouyashaeri.github.io/pouyashaeri/"><img src="https://raw.githubusercontent.com/pouyashaeri/pouyashaeri/media/commit-city-3d.webp" alt="Commit City in 3D: my contributions as trees, shade structures and buildings, with ray-traced sun shadows and air temperature versus MRT. Click to explore it live." width="100%" /></a>
+</p>
 
 **Air temperature is not what you feel.** A thermometer measures the air. Your body also absorbs sunlight and the heat radiating off pavement and walls, and that total is the mean radiant temperature (MRT). Air barely changes across a street; MRT can drop tens of degrees in one step from sun into shade. The 3D page splits the ground into air | MRT so you can see the gap.
 
