@@ -152,7 +152,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
 const cx = COLS / 2, cz = ROWS / 2;
-const tx0 = COLS * .68;   // open close-up on the most recent weeks; drag to orbit, right-drag to pan, scroll to zoom
+const tx0 = COLS * .5;   // open close-up on the most recent weeks; drag to orbit, right-drag to pan, scroll to zoom
 camera.position.set(tx0 - 12, 30, cz + 40);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(tx0, 0.6, cz);
