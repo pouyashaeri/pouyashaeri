@@ -14,6 +14,12 @@ I design and build intelligent systems that combine data-driven learning with sc
 - Full-Stack Software Development
 - Scientific Computing & Modeling
 
+## 🏙️ Commit City
+
+> My last 26 weeks of commits as a city. One building per project type per week, taller = more commits. The sun follows today's real path over Phoenix, buildings cast shadows, and the ground is an *illustrative* MRT heat map (sunlit = hot, shaded = cool).
+
+<img src="assets/commit-city.svg" alt="Commit City: animated isometric city built from my commits, with sun, shadows and an illustrative MRT map" />
+
 ## 🧠 Tech Stack
 
 Python | PyTorch | TensorFlow | Scikit-learn | FastAPI | Flask 
@@ -45,3 +51,7 @@ Because in Arizona, **air temperature is just a suggestion.**
 
 - LinkedIn: https://linkedin.com/in/pouyashaeri
 - Website: https://pouyashaeri.github.io
+
+---
+
+© 2026 Pouya Shaeri. All rights reserved. The Commit City design and code are not licensed for copying or reuse; see [LICENSE](LICENSE).
