@@ -422,35 +422,29 @@ def render_snake(counts, today):
     P = lambda x, y, z=0.0: f"{pr(x, y, z)[0] + ox:.1f},{pr(x, y, z)[1] + oy:.1f}"
     poly = lambda pts: " ".join(P(*p) for p in pts)
 
-    # eating order: level-1 days first, then level-2, each swept week by week (zigzag through the rows)
+    # ---- Snake-game movement: one grid cell per tick, horizontal or vertical only ----
     edible = []
-    for lv in (1, 2):
+    for lv in (1, 2):                       # eat the quietest days first
         cells = [(w, r) for r in range(rows) for w in range(cols) if level(counts[r][w]) == lv]
         cells.sort(key=lambda c: (c[0], c[1] if c[0] % 2 == 0 else -c[1]))
         edible += cells
-    # the snake moves only along grid lines: horizontally along the weeks, then vertically along the days
-    wps = [(-2.5, rows / 2)]
-    cum_at = []
-    L = 0.0
-
-    def go(x, y):
-        nonlocal L
-        for cx, cy in ((x, wps[-1][1]), (x, y)):
-            d = abs(cx - wps[-1][0]) + abs(cy - wps[-1][1])
-            if d > 1e-9:
-                wps.append((cx, cy))
-                L += d
-        return L
-
-    for w, r in edible:
-        cum_at.append(go(w + .5, r + .5))
-    go(cols + 2.5, rows / 2)
-    SPEED, SEG, GAP = 13.0, 14, 0.42                 # cells/second, snake length in segments, spacing in cells
-    T = L / SPEED
-    Ttot = T + SEG * GAP / SPEED + 1.2
-    eat_at = {c: cum_at[i] / L * T / Ttot for i, c in enumerate(edible)}
-    pts = wps
-    spath = "M " + " L ".join(P(x, y, 0.28) for x, y in pts)
+    N = 10                                   # snake length in cells
+    RATE = 14.0                              # ticks (cell moves) per second
+    cur = (-(N + 4), rows // 2)              # starts off-canvas on the left
+    cellpath = [cur]
+    head_tick = {}
+    for tgt in edible + [(cols + N + 4, rows // 2)]:
+        while cur[0] != tgt[0]:              # along the weeks first
+            cur = (cur[0] + (1 if tgt[0] > cur[0] else -1), cur[1]); cellpath.append(cur)
+        while cur[1] != tgt[1]:              # then along the days
+            cur = (cur[0], cur[1] + (1 if tgt[1] > cur[1] else -1)); cellpath.append(cur)
+        head_tick.setdefault(tgt, len(cellpath) - 1)
+    M = len(cellpath) - 1
+    ticks = M + N + 8
+    dur = ticks / RATE
+    eat_at = {c: head_tick[c] / ticks for c in edible}
+    base = pr(0, 0)
+    keytimes = ";".join(f"{t / ticks:.5f}" for t in range(ticks))
 
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial,sans-serif">',
          '<!-- Copyright (c) 2026 Pouya Shaeri. All rights reserved. -->',
@@ -469,18 +463,28 @@ def render_snake(counts, today):
         t = eat_at.get((w, r))
         anim = ""
         if t is not None:
-            anim = (f'<animate attributeName="opacity" dur="{Ttot:.2f}s" repeatCount="indefinite" calcMode="linear" '
-                    f'keyTimes="0;{t:.4f};{min(1.0, t + 0.006):.4f};1" values="1;1;0;0"/>')
+            anim = (f'<animate attributeName="opacity" dur="{dur:.2f}s" repeatCount="indefinite" calcMode="discrete" '
+                    f'keyTimes="0;{t:.5f};1" values="1;0;0"/>')
         o.append(f'<g><title>{DAYS[r]} · {n} contribution{"s" if n != 1 else ""}</title>{g}{anim}</g>')
-    # the snake: SEG circles riding the same path, each one a little behind the one in front
-    for i in range(SEG):
-        a = i * GAP / SPEED / Ttot
-        b = a + T / Ttot
-        rad = 7.0 - i * 0.24
-        col = shade_hex("#ff5db1", 1.0) if i == 0 else None
-        fill = "#ff5db1" if i == 0 else ["#e34fb8", "#c447c2", "#a63fcb", "#8b3fd0", "#7a3dd0"][min(4, i // 3)]
-        o.append(f'<circle r="{rad:.1f}" fill="{fill}" stroke="#0d1117" stroke-width="1"><animateMotion dur="{Ttot:.2f}s" repeatCount="indefinite" '
-                 f'calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;{a:.4f};{min(b, .9999):.4f};1" path="{spath}"/></circle>')
+    # the snake: N whole-cell segments, each jumping from cell to cell, one tick at a time
+    def seg_shape(col, top):
+        x0, x1, y0, y1, hh = .14, .86, .14, .86, .42
+        return (f'<polygon points="{poly([(x0, y1, 0), (x1, y1, 0), (x1, y1, hh), (x0, y1, hh)])}" fill="{shade_hex(col, .7)}"/>'
+                f'<polygon points="{poly([(x1, y0, 0), (x1, y1, 0), (x1, y1, hh), (x1, y0, hh)])}" fill="{shade_hex(col, .5)}"/>'
+                f'<polygon points="{poly([(x0, y0, hh), (x1, y0, hh), (x1, y1, hh), (x0, y1, hh)])}" fill="{col}"/>' + top)
+    palette = ["#ff5db1", "#f04fb6", "#dc49bd", "#c545c5", "#ac41cc", "#9640d0", "#8540d2", "#7a3fd3", "#6f3dd0", "#663bcc"]
+    for i in range(N):
+        eye = ""
+        if i == 0:
+            ex = [(P(.30, .30, .42).split(",")), (P(.62, .30, .42).split(","))]
+            eye = "".join(f'<circle cx="{e[0]}" cy="{e[1]}" r="2.2" fill="#fff"/><circle cx="{e[0]}" cy="{e[1]}" r="1" fill="#111"/>' for e in ex)
+        vals = []
+        for t in range(ticks):
+            cx, cy = cellpath[max(0, min(M, t - i))]
+            px, py = pr(cx, cy)
+            vals.append(f"{px - base[0]:.1f},{py - base[1]:.1f}")
+        o.append(f'<g>{seg_shape(palette[i], eye)}<animateTransform attributeName="transform" type="translate" calcMode="discrete" '
+                 f'dur="{dur:.2f}s" repeatCount="indefinite" keyTimes="{keytimes}" values="{";".join(vals)}"/></g>')
     # legend
     lx, ly = 28, H - 30
     o.append(f'<text x="{lx}" y="{ly + 4}" fill="#8b949e" font-size="11">fewer</text>')
