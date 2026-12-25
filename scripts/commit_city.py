@@ -428,16 +428,28 @@ def render_snake(counts, today):
         cells = [(w, r) for r in range(rows) for w in range(cols) if level(counts[r][w]) == lv]
         cells.sort(key=lambda c: (c[0], c[1] if c[0] % 2 == 0 else -c[1]))
         edible += cells
-    pts = [(-2.5, rows / 2)] + [(w + .5, r + .5) for w, r in edible] + [(cols + 2.5, rows / 2)]
-    seglen = [math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) for i in range(1, len(pts))]
-    cum = [0.0]
-    for l in seglen:
-        cum.append(cum[-1] + l)
-    L = cum[-1]
+    # the snake moves only along grid lines: horizontally along the weeks, then vertically along the days
+    wps = [(-2.5, rows / 2)]
+    cum_at = []
+    L = 0.0
+
+    def go(x, y):
+        nonlocal L
+        for cx, cy in ((x, wps[-1][1]), (x, y)):
+            d = abs(cx - wps[-1][0]) + abs(cy - wps[-1][1])
+            if d > 1e-9:
+                wps.append((cx, cy))
+                L += d
+        return L
+
+    for w, r in edible:
+        cum_at.append(go(w + .5, r + .5))
+    go(cols + 2.5, rows / 2)
     SPEED, SEG, GAP = 13.0, 14, 0.42                 # cells/second, snake length in segments, spacing in cells
     T = L / SPEED
     Ttot = T + SEG * GAP / SPEED + 1.2
-    eat_at = {c: cum[i + 1] / L * T / Ttot for i, c in enumerate(edible)}
+    eat_at = {c: cum_at[i] / L * T / Ttot for i, c in enumerate(edible)}
+    pts = wps
     spath = "M " + " L ".join(P(x, y, 0.28) for x, y in pts)
 
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial,sans-serif">',

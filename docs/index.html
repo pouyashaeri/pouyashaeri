@@ -243,17 +243,23 @@ let grow = 0;
 
 // ───────── the snake: crawls through the year eating the low-contribution objects (trees, shade structures) ─────────
 const EDIBLE = blds.filter(b => b.kind !== 'building').sort((a, b) => a.w - b.w || (a.w % 2 ? b.ci - a.ci : a.ci - b.ci));
-const PATH = [[-2.5, ROWS / 2]];
-EDIBLE.forEach(b => PATH.push([b.w + .5, b.ci + .5]));
-PATH.push([COLS + 2.5, ROWS / 2]);
-const CUM = [0]; for (let i = 1; i < PATH.length; i++) CUM.push(CUM[i - 1] + Math.hypot(PATH[i][0] - PATH[i - 1][0], PATH[i][1] - PATH[i - 1][1]));
+// the snake moves only along grid lines: along the weeks first, then along the days
+const WPS = [[-2.5, ROWS / 2]], CUM = [0];
+function goTo(x, y) {
+  for (const c of [[x, WPS[WPS.length - 1][1]], [x, y]]) {
+    const q = WPS[WPS.length - 1], d = Math.abs(c[0] - q[0]) + Math.abs(c[1] - q[1]);
+    if (d > 1e-9) { WPS.push(c); CUM.push(CUM[CUM.length - 1] + d); }
+  }
+  return CUM[CUM.length - 1];
+}
+EDIBLE.forEach(b => { b.eatS = goTo(b.w + .5, b.ci + .5); });
+goTo(COLS + 2.5, ROWS / 2);
 const SL = CUM[CUM.length - 1];
-EDIBLE.forEach((b, k) => { b.eatS = CUM[k + 1]; });
 function pathPos(s) {
   s = Math.max(0, Math.min(SL, s));
   let lo = 0, hi = CUM.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (CUM[m] <= s) lo = m; else hi = m; }
   const f = (s - CUM[lo]) / Math.max(1e-6, CUM[hi] - CUM[lo]);
-  return [PATH[lo][0] + (PATH[hi][0] - PATH[lo][0]) * f, PATH[lo][1] + (PATH[hi][1] - PATH[lo][1]) * f];
+  return [WPS[lo][0] + (WPS[hi][0] - WPS[lo][0]) * f, WPS[lo][1] + (WPS[hi][1] - WPS[lo][1]) * f];
 }
 const SEG = 16, SGAP = .34, snake = new THREE.Group(); scene.add(snake);
 const segs = [];
