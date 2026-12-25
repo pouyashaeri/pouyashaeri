@@ -38,6 +38,10 @@
   #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:30px; }
   @media (max-width:760px){ #legend,#chartp{display:none} #ctl input[type=range]{width:150px} #foot{display:none} }
 </style>
+<script>
+addEventListener("error", e => { const x = document.getElementById("err"); if (x) { x.style.display = "flex"; x.firstElementChild.textContent = "Commit City hit an error: " + e.message + " (line " + e.lineno + ")"; } });
+addEventListener("unhandledrejection", e => { const x = document.getElementById("err"); if (x) { x.style.display = "flex"; x.firstElementChild.textContent = "Commit City hit an error: " + (e.reason && e.reason.message || e.reason); } });
+</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -58,8 +62,8 @@
   <div id="mrt" style="margin-top:4px"></div>
 </div>
 <div id="legend" class="panel">
-  <div style="color:var(--mut)">rows = project type<br>height = commits / week</div>
-  <div id="cats"></div>
+  <div style="color:var(--mut)">each cell = one day · rows Mon→Sun · columns = weeks</div>
+  <div style="display:block;margin:4px 0;line-height:1.7">🌳 <b>1–2</b> commits → tree<br>⛱️ <b>3–5</b> commits → shade structure<br>🏢 <b>6+</b> commits → building</div>
   <div style="color:var(--mut);margin-top:8px">MRT map (ray-cast)</div>
   <div id="bar"></div>
   <div style="display:flex;justify-content:space-between;color:var(--mut);font-size:10px;width:210px"><span>cool</span><span id="tmin"></span><span id="tmax"></span><span>hot</span></div>
@@ -92,11 +96,11 @@ const SIGMA = 5.670374e-8;
 let D;
 try { D = await (await fetch('data/commits.json?' + Date.now())).json(); }
 catch (e) { $('sub').textContent = 'could not load data/commits.json'; throw e; }
-const COLS = D.weeks, ROWS = D.categories.length;
+const COLS = D.weeks, ROWS = D.days.length;
 const total = D.counts.flat().reduce((a, b) => a + b, 0);
 const ageH = Math.max(0, (Date.now() - Date.parse(D.generated)) / 36e5);
-$('sub').innerHTML = `<b>${total}</b> commits by @${D.user} · last ${COLS} weeks<br>data refreshed ${ageH < 1 ? 'minutes' : ageH.toFixed(1) + ' h'} ago (GitHub Action, every 3 h)` + (D.demo ? ' · <b style="color:#ff7b72">DEMO DATA</b>' : '');
-$('cats').innerHTML = D.categories.map((c, i) => `<div><i style="background:${c.color}"></i>${c.name} <span style="color:var(--mut)">${D.counts[i].reduce((a, b) => a + b, 0)}</span></div>`).join('');
+$('sub').innerHTML = `<b>${total}</b> commits by @${D.user} · last ${COLS} weeks · only my own commits<br>data refreshed ${ageH < 1 ? 'minutes' : ageH.toFixed(1) + ' h'} ago (GitHub Action, every 3 h)` + (D.demo ? ' · <b style="color:#ff7b72">DEMO DATA</b>' : '');
+
 
 // ───────── solar position (declination + equation of time + longitude correction, Phoenix = UTC-7) ─────────
 const rad = Math.PI / 180;
@@ -149,21 +153,70 @@ scene.add(sunDisc);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-// buildings: one box per (project type, week) with commits
-const blds = [], meshes = [];
-const mx = Math.max(1, ...D.counts.flat());
+// ── what a (project type, week) cell becomes:  1–2 commits = tree · 3–5 = shade structure · 6+ = building ──
+const blds = [], meshes = [], SH = [];            // SH = every shape the sun rays can hit
+const mx = Math.max(6, ...D.counts.flat());
+const kindOf = n => n <= D.treeMax ? 'tree' : n <= D.shadeMax ? 'shade' : 'building';
+const KCOL = { tree: 0x3fb950, shade: 0x39c5cf, building: 0x79b8ff };
+const KIND_NAME = { tree: '🌳 Tree', shade: '⛱️ Shade structure', building: '🏢 Building' };
+function windowTex(rows, cols, emissive) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = emissive ? '#000' : '#cfd6df'; g.fillRect(0, 0, 128, 128);
+  const cw = 128 / cols, ch = 128 / rows;
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+    const lit = ((r * 7 + q * 13) % 5) < 3;
+    g.fillStyle = emissive ? (lit ? '#ffd98a' : '#000') : (lit ? '#2b3a55' : '#1d2638');
+    g.fillRect(q * cw + cw * .2, r * ch + ch * .22, cw * .6, ch * .56);
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const WIN = windowTex(4, 3, false), WINE = windowTex(4, 3, true);
+const glowMats = [];
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .6, metalness: .05, ...o });
+function add(parent, geo, m, x, y, z) { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o; }
+
 D.counts.forEach((row, ci) => row.forEach((n, w) => {
   if (n <= 0) return;
-  const h = 0.28 + (MAX_H - 0.28) * Math.sqrt(n / mx);
-  const b = { ci, w, n, h, x0: w + (1 - FOOT) / 2, z0: ci + (1 - FOOT) / 2 };
-  b.x1 = b.x0 + FOOT; b.z1 = b.z0 + FOOT;
-  const col = new THREE.Color(D.categories[ci].color);
-  const m = new THREE.Mesh(new THREE.BoxGeometry(FOOT, h, FOOT),
-    new THREE.MeshStandardMaterial({ color: col, roughness: .55, metalness: .05, emissive: col, emissiveIntensity: .08 }));
-  m.position.set(b.x0 + FOOT / 2, h / 2, b.z0 + FOOT / 2);
-  m.castShadow = true; m.receiveShadow = true; m.userData = b; m.scale.y = 0.001;
-  b.mesh = m; scene.add(m); meshes.push(m); blds.push(b);
+  const kind = kindOf(n), col = new THREE.Color(KCOL[kind]);
+  const cxw = w + .5, czw = ci + .5, g = new THREE.Group(); g.position.set(cxw, 0, czw);
+  const b = { ci, w, n, kind, h: 0, shapes: [], mesh: g };
+  // coloured pad so the project type reads at a glance (not under buildings)
+  if (kind !== 'building') { const pad = new THREE.Mesh(new THREE.PlaneGeometry(.94, .94), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .42, depthWrite: false })); pad.rotation.x = -Math.PI / 2; pad.position.y = .018; g.add(pad); }
+
+  if (kind === 'tree') {
+    const r = .24 + .07 * (n - 1), th = .42 + .05 * n, leaf = new THREE.Color(0x2f9e44).lerp(col, .25);
+    add(g, new THREE.CylinderGeometry(.035, .06, th, 8), mat(0x6b4a2b), 0, th / 2, 0);
+    const lm = mat(leaf, { flatShading: true, roughness: .85 });
+    add(g, new THREE.IcosahedronGeometry(r, 1), lm, 0, th + r * .8, 0);
+    add(g, new THREE.IcosahedronGeometry(r * .68, 1), lm, r * .55, th + r * .45, r * .15);
+    add(g, new THREE.IcosahedronGeometry(r * .6, 1), lm, -r * .5, th + r * .5, -r * .25);
+    b.h = th + r * 1.8; b.shapes.push({ t: 's', cx: cxw, cy: th + r * .8, cz: czw, r: r * 1.12 });
+  } else if (kind === 'shade') {
+    const sz = .6 + .09 * (n - 3), hS = .8 + .12 * (n - 3), t = .05, half = sz / 2 - .04;
+    const post = mat(0xaab4c0, { metalness: .5, roughness: .35 });
+    for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(g, new THREE.CylinderGeometry(.022, .022, hS, 8), post, px * half, hS / 2, pz * half);
+    add(g, new THREE.BoxGeometry(sz, t, sz), mat(col, { roughness: .45, emissive: col, emissiveIntensity: .12 }), 0, hS, 0);
+    const slat = mat(col.clone().multiplyScalar(.55));
+    for (let i = -2; i <= 2; i++) add(g, new THREE.BoxGeometry(sz * 1.02, .035, .035), slat, 0, hS + t / 2 + .015, i * sz * .2);
+    add(g, new THREE.BoxGeometry(sz * 1.04, .03, sz * 1.04), mat(0xe6edf3, { roughness: .4 }), 0, hS - t / 2 - .01, 0).scale.set(1, .5, 1);
+    b.h = hS + t; b.shapes.push({ t: 'b', x0: cxw - sz / 2, x1: cxw + sz / 2, y0: hS - t / 2, y1: hS + t / 2, z0: czw - sz / 2, z1: czw + sz / 2 });
+  } else {
+    const h = 1.2 + (MAX_H - 1.2) * Math.sqrt((n - 5) / Math.max(1, mx - 5)), W = FOOT + .1;
+    const wt = WIN.clone(), we = WINE.clone(); wt.needsUpdate = we.needsUpdate = true;
+    const rr = Math.max(1, Math.round(h * 2.2)); wt.repeat.set(1, rr); we.repeat.set(1, rr);
+    const side = mat(col.clone().lerp(new THREE.Color(0xffffff), .25), { map: wt, emissive: 0xffffff, emissiveMap: we, emissiveIntensity: .0 });
+    const top = mat(col.clone().multiplyScalar(.9));
+    glowMats.push(side);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(W, h, W), [side, side, top, top, side, side]);
+    m.position.y = h / 2; m.castShadow = m.receiveShadow = true; g.add(m);
+    add(g, new THREE.BoxGeometry(.18, .12, .18), mat(0x4b5563), W * .15, h + .06, -W * .15);    // rooftop unit
+    b.h = h; b.shapes.push({ t: 'b', x0: cxw - W / 2, x1: cxw + W / 2, y0: 0, y1: h, z0: czw - W / 2, z1: czw + W / 2 });
+  }
+  b.x0 = cxw - .5; b.x1 = cxw + .5; b.z0 = czw - .5; b.z1 = czw + .5;
+  g.userData = b; g.scale.y = 0.001; scene.add(g); meshes.push(g); blds.push(b); SH.push(...b.shapes);
 }));
+
+
 let grow = 0;
 
 // labels
@@ -175,22 +228,24 @@ function label(text, x, y, z, scale = 1, color = '#c9d1d9') {
   s.scale.set(4.4 * scale, 0.82 * scale, 1); s.position.set(x, y, z); return s;
 }
 const labels = new THREE.Group();
-D.categories.forEach((c, i) => labels.add(label(c.name, -2.6, 0.15, i + .5, 1.0, c.color)));
+D.days.forEach((d, i) => labels.add(label(d, -1.1, 0.15, i + .5, .55, '#8b949e')));
 D.weekStarts.forEach((d, w) => { if (w % 4 === 0) labels.add(label(d.slice(5), w + .5, 0.15, ROWS + 0.9, 0.7, '#8b949e')); });
 scene.add(labels);
 
 // ───────── ray casting: exact ray vs box (slab) ─────────
 function rayHits(ox, oy, oz, dx, dy, dz) {
-  for (let i = 0; i < blds.length; i++) {
-    const b = blds[i];
+  for (let i = 0; i < SH.length; i++) {
+    const b = SH[i];
+    if (b.t === 's') {   // sphere (tree canopy)
+      const ex = ox - b.cx, ey = oy - b.cy, ez = oz - b.cz, bb = ex * dx + ey * dy + ez * dz, cc = ex * ex + ey * ey + ez * ez - b.r * b.r, disc = bb * bb - cc;
+      if (disc >= 0 && -bb + Math.sqrt(disc) > 1e-4) return true;
+      continue;
+    }
     let t0 = 0, t1 = 1e9;
-    // X slab
     if (Math.abs(dx) < 1e-9) { if (ox < b.x0 || ox > b.x1) continue; } else {
       let a = (b.x0 - ox) / dx, c = (b.x1 - ox) / dx; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
-    // Y slab (0..h)
-    if (Math.abs(dy) < 1e-9) { if (oy < 0 || oy > b.h) continue; } else {
-      let a = (0 - oy) / dy, c = (b.h - oy) / dy; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
-    // Z slab
+    if (Math.abs(dy) < 1e-9) { if (oy < b.y0 || oy > b.y1) continue; } else {
+      let a = (b.y0 - oy) / dy, c = (b.y1 - oy) / dy; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
     if (Math.abs(dz) < 1e-9) { if (oz < b.z0 || oz > b.z1) continue; } else {
       let a = (b.z0 - oz) / dz, c = (b.z1 - oz) / dz; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
     if (t1 > 1e-4) return true;
@@ -207,7 +262,7 @@ const HEM = []; // cosine-weighted hemisphere directions (Fibonacci), 5 elevatio
 for (let k = 0; k < N; k++) {
   let free = 0; for (const [x, y, z] of HEM) if (!rayHits(gx[k], 0.01, gz[k], x, y, z)) free++;
   svf[k] = free / HEM.length;        // cosine-weighted => true sky-view factor
-  for (const b of blds) if (gx[k] > b.x0 && gx[k] < b.x1 && gz[k] > b.z0 && gz[k] < b.z1) { onRoof[k] = 1; break; }
+  for (const b of blds) if (b.kind === 'building' && gx[k] > b.shapes[0].x0 && gx[k] < b.shapes[0].x1 && gz[k] > b.shapes[0].z0 && gz[k] < b.shapes[0].z1) { onRoof[k] = 1; break; }
 }
 
 // ───────── live air temperature + wind (Open-Meteo: past day, today, forecast) ─────────
@@ -323,6 +378,7 @@ function apply() {
   hemi.intensity = day ? .25 + .45 * Math.min(1, Math.sin(S.el) * 3) : .12;
   const f = Math.max(0, Math.min(1, (S.el / rad + 6) / 30));
   const sky = new THREE.Color().lerpColors(new THREE.Color(0x05080f), new THREE.Color(0x6fa3e6), f);
+  const glow = day ? Math.max(0, .35 - Math.sin(S.el) * 3) : .9; glowMats.forEach(m => m.emissiveIntensity = glow);
   scene.background = sky; ground.material.color.setRGB(.2 + .12 * f, .22 + .12 * f, .26 + .12 * f);
   sunDisc.position.copy(sun.target.position).addScaledVector(v, 90); sunDisc.visible = S.el > -0.03;
   $('clock').textContent = fmtT(hour) + '  ' + `${date.y}-${pad(date.m)}-${pad(date.d)}`;
@@ -372,13 +428,14 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let hov = null;
 renderer.domElement.addEventListener('pointermove', e => {
   mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const hit = ray.intersectObjects(meshes)[0], tip = $('tip');
-  if (hov && hov !== (hit && hit.object)) hov.material.emissiveIntensity = .08;
-  hov = hit ? hit.object : null;
+  const hit = ray.intersectObjects(meshes, true)[0], tip = $('tip');
+  let ho = null; if (hit) { ho = hit.object; while (ho && !ho.userData.kind) ho = ho.parent; }
+  if (hov && hov !== ho) hov.scale.x = hov.scale.z = 1;
+  hov = ho;
   if (hov) {
-    hov.material.emissiveIntensity = .6;
+    hov.scale.x = hov.scale.z = 1.18;
     const b = hov.userData, ws = D.weekStarts[b.w], msgs = (D.messages[`${b.ci},${b.w}`] || []);
-    tip.innerHTML = `<b style="color:${D.categories[b.ci].color}">${D.categories[b.ci].name}</b>week of ${ws} · <b style="display:inline">${b.n}</b> commits` +
+    tip.innerHTML = `<b>${KIND_NAME[b.kind]}</b>${D.days[b.ci]}, week of ${ws} · <b style="display:inline">${b.n}</b> commit${b.n > 1 ? 's' : ''}` +
       (msgs.length ? '<ul>' + msgs.map(m => `<li>${m.replace(/[<>&]/g, '')}</li>`).join('') + '</ul>' : '');
   } else {
     const p = new THREE.Vector3(); ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p);
@@ -393,7 +450,7 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 
 renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = (now - last) / 1000; last = now;
-  if (grow < 1) { grow = Math.min(1, grow + dt / 1.6); const e = 1 - Math.pow(1 - grow, 3); blds.forEach((b, i) => { const s = Math.max(.001, Math.min(1, e * 1.6 - (b.w / COLS) * .6)); b.mesh.scale.y = s; b.mesh.position.y = b.h * s / 2; }); }
+  if (grow < 1) { grow = Math.min(1, grow + dt / 1.6); const e = 1 - Math.pow(1 - grow, 3); blds.forEach(b => { b.mesh.scale.y = Math.max(.001, Math.min(1, e * 1.6 - (b.w / COLS) * .6)); }); }
   if (playing) { hour += dt * 1.2; if (hour > 24) hour = 0; $('time').value = hour; dirty = true; }
   if (dirty) { dirty = false; apply(); }
   if (flow.visible) stepFlow(Math.min(dt, .05), now / 1000);

@@ -18,7 +18,13 @@ I design and build intelligent systems that combine data-driven learning with sc
 
 Most people put a contribution graph on their profile. I put a **city** there.
 
-Why? Because I'm a nerd and I'm proud of it. My work is 3D modeling, shadow casting, and physics-based calculation of how hot a place *feels*. So every commit I push becomes a building in **Commit City**: one building per project type per week, taller = more commits. A real sun crosses the sky, the buildings cast ray-traced shadows, and the ground lights up as a heat map. Yes, my commit history is now a tiny urban-heat experiment.
+Why? Because I'm a nerd and I'm proud of it. My work is 3D modeling, shadow casting, and physics-based calculation of how hot a place *feels*. So my commits become **Commit City**, built from nothing but my own commits. Every day is a lot in the city (26 weeks across, Mon to Sun down):
+
+- 🌳 **1–2 commits** → a tree
+- ⛱️ **3–5 commits** → a shade structure
+- 🏢 **6+ commits** → a building
+
+A real sun crosses the sky, everything casts ray-traced shadows, and the ground lights up as a heat map. A busy week literally builds shade. Yes, my commit history is now a tiny urban-heat experiment.
 
 ### 👉 [**Open the interactive 3D version**](https://pouyashaeri.github.io/pouyashaeri/)
 Orbit, zoom, scrub the time of day and the date, hover a building to see its commits. The data refreshes every 3 hours through GitHub Actions.

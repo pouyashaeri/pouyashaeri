@@ -3,11 +3,12 @@ Copyright (c) 2026 Pouya Shaeri. All rights reserved. See LICENSE; no reuse with
 
 Commit City -- turns your last 26 weeks of commits into an animated isometric city.
 
-  * one building per (project type, week); height = number of commits
-  * colour = project type (VisionMRT / PINN-MRT / Urban climate / 3D reconstruction / Software)
+  * pure data: only commits authored by USER on GitHub are counted (no bots, no categories)
+  * one cell per day (rows Mon..Sun, columns = weeks), like the contribution calendar
+  * 1-2 commits = tree, 3-5 = shade structure, 6+ = building
   * a sun crosses the sky using the REAL solar position for Phoenix today
-  * buildings cast shadows; the ground is coloured as an *illustrative* MRT map
-    (sunlit = hot, shaded = cool) -- a toy model, not the validated VisionMRT physics.
+  * objects cast shadows; the ground is an *illustrative* MRT map (sunlit = hot, shaded = cool)
+    -- a toy model, not the validated VisionMRT physics.
 
 Output: assets/commit-city.svg   (pure SVG + SMIL, renders inside a GitHub README)
 
@@ -27,39 +28,25 @@ from datetime import datetime, timedelta, timezone
 
 USER = "pouyashaeri"
 WEEKS = 26
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 LAT = 33.4342  # Phoenix Sky Harbor, same station as weather.py
 FRAMES = 25
 LOOP_SECONDS = 22
+TREE_MAX, SHADE_MAX = 2, 5   # 1-2 commits = tree, 3-5 = shade structure, 6+ = building
 
-# Order matters: the first category whose keywords match wins.
-CATEGORIES = [
-    ("PINN-MRT", "#b37feb", ["pinn", "physics-informed", "physics_informed", "physics informed"]),
-    ("VisionMRT", "#ff7a45", ["visionmrt", "vision-mrt", "mrt", "360", "panorama", "segment", "depth", "skyview", "sky view"]),
-    ("Urban climate", "#36cfc9", ["urban", "climate", "solweig", "shade", "thermal", "utci", "weather", "heat", "ucm"]),
-    ("3D reconstruction", "#ffd666", ["reconstruct", "3d", "nerf", "gaussian", "mesh", "point cloud", "pointcloud", "colmap", "lidar", "slam"]),
-    ("Software & ML", "#69b1ff", []),  # default bucket
-]
-DEFAULT_CAT = len(CATEGORIES) - 1
+
+def kind_of(n):
+    return "tree" if n <= TREE_MAX else "shade" if n <= SHADE_MAX else "building"
 
 
 # ───────────────────────────── data ──────────────────────────────
-def classify(text):
-    t = text.lower()
-    for i, (_, _, kws) in enumerate(CATEGORIES):
-        if any(k in t for k in kws):
-            return i
-    return DEFAULT_CAT
-
-
-def week_index(dt, today):
-    """0 = oldest week shown, WEEKS-1 = current week (weeks start on Monday)."""
+def week_start(today):
     monday = (today - timedelta(days=today.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    start = monday - timedelta(weeks=WEEKS - 1)
-    idx = (dt - start).days // 7
-    return idx if 0 <= idx < WEEKS else None
+    return monday - timedelta(weeks=WEEKS - 1)
 
 
 def fetch_counts(today):
+    """counts[weekday][week] = commits that day (Phoenix time), plus a few messages per cell."""
     import requests
 
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
@@ -67,7 +54,8 @@ def fetch_counts(today):
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    since = (today - timedelta(weeks=WEEKS + 1)).strftime("%Y-%m-%dT00:00:00Z")
+    start = week_start(today)
+    since = (start - timedelta(days=2)).strftime("%Y-%m-%dT00:00:00Z")
 
     def paged(url, params):
         page = 1
@@ -84,30 +72,27 @@ def fetch_counts(today):
                 return
             page += 1
 
-    counts = [[0] * WEEKS for _ in CATEGORIES]
+    counts = [[0] * WEEKS for _ in DAYS]
     msgs = {}
     repos = list(paged(f"https://api.github.com/users/{USER}/repos", {"type": "owner"}))
     if include_private and token:
         repos += [r for r in paged("https://api.github.com/user/repos", {"affiliation": "owner"}) if r["private"]]
+    seen = set()
     for repo in repos:
         if repo["private"] and not include_private:
             continue
-        if repo["name"].lower() in (USER, f"{USER}.github.io") or repo.get("fork"):
-            pass  # profile repo (bot commits are excluded by the author filter) still counts
-        repo_text = " ".join([repo["name"], repo.get("description") or "", " ".join(repo.get("topics") or [])])
-        repo_cat = classify(repo_text)
-        for c in paged(f"https://api.github.com/repos/{repo['full_name']}/commits",
-                       {"author": USER, "since": since}):
-            msg = c["commit"]["message"]
-            if "[skip ci]" in msg or "Skip GitHub Action" in msg:
-                continue  # bot noise
-            when = datetime.strptime(c["commit"]["author"]["date"], "%Y-%m-%dT%H:%M:%SZ")
-            w = week_index(when, today)
-            if w is None:
+        for c in paged(f"https://api.github.com/repos/{repo['full_name']}/commits", {"author": USER, "since": since}):
+            if c["sha"] in seen:
                 continue
-            cat = repo_cat if repo_cat != DEFAULT_CAT else classify(msg)
-            counts[cat][w] += 1
-            lst = msgs.setdefault(f"{cat},{w}", [])
+            seen.add(c["sha"])
+            msg = c["commit"]["message"]
+            when = datetime.strptime(c["commit"]["author"]["date"], "%Y-%m-%dT%H:%M:%SZ") - timedelta(hours=7)  # Phoenix
+            w = (when - start).days // 7
+            if not 0 <= w < WEEKS:
+                continue
+            d = when.weekday()
+            counts[d][w] += 1
+            lst = msgs.setdefault(f"{d},{w}", [])
             if len(lst) < 5:
                 lst.append(msg.splitlines()[0][:90])
     return counts, msgs
@@ -115,12 +100,11 @@ def fetch_counts(today):
 
 def demo_counts():
     rnd = random.Random(7)
-    counts = [[0] * WEEKS for _ in CATEGORIES]
-    for ci in range(len(CATEGORIES)):
-        level = rnd.uniform(0.3, 1.0)
+    counts = [[0] * WEEKS for _ in DAYS]
+    for d in range(7):
         for w in range(WEEKS):
-            if rnd.random() < 0.72:
-                counts[ci][w] = int(max(0, rnd.gauss(8, 7)) * level * (0.5 + w / WEEKS))
+            if rnd.random() < (0.35 if d >= 5 else 0.7):
+                counts[d][w] = int(max(0, rnd.gauss(3.2, 3.5)) * (0.6 + w / WEEKS))
     return counts, {}
 
 
@@ -178,8 +162,8 @@ def shade_hex(hex_color, k):
 # ───────────────────────────── geometry ──────────────────────────
 A = 22.0          # iso scale (px per world unit)
 ZS = 0.95         # vertical scale
-FOOT = 0.62       # building footprint inside a 1x1 cell
 MAX_H = 3.4
+LEAF, SHADE_C, BLDG = "#3fb950", "#39c5cf", "#79b8ff"
 
 
 def project(x, y, z=0.0):
@@ -206,34 +190,51 @@ def hull(points):
     return lo[:-1] + up[:-1]
 
 
-def build_city(counts):
-    mx = max(1, max(max(r) for r in counts))
-    blds = []
-    for ci, row in enumerate(counts):
+def make_objects(counts):
+    """One object per (weekday row, week) with commits. 'parts' are boxes that cast shadows."""
+    mx = max(6, max(max(r) for r in counts))
+    objs = []
+    for r, row in enumerate(counts):
         for w, n in enumerate(row):
             if n <= 0:
                 continue
-            h = 0.28 + (MAX_H - 0.28) * math.sqrt(n / mx)
-            blds.append({"cat": ci, "week": w, "n": n, "h": h, "x0": w + (1 - FOOT) / 2, "y0": ci + (1 - FOOT) / 2})
-    return blds
+            k = kind_of(n)
+            cx, cy = w + 0.5, r + 0.5
+            o = {"kind": k, "n": n, "w": w, "r": r, "cx": cx, "cy": cy, "parts": []}
+            if k == "tree":
+                rad = 0.24 + 0.07 * (n - 1)
+                th = 0.42 + 0.05 * n
+                o.update(rad=rad, th=th)
+                o["parts"] = [(cx - .04, cx + .04, cy - .04, cy + .04, 0, th),
+                              (cx - rad, cx + rad, cy - rad, cy + rad, th, th + 1.6 * rad)]
+            elif k == "shade":
+                sz = 0.6 + 0.09 * (n - 3)
+                hs = 0.8 + 0.12 * (n - 3)
+                o.update(sz=sz, hs=hs)
+                o["parts"] = [(cx - sz / 2, cx + sz / 2, cy - sz / 2, cy + sz / 2, hs - .03, hs + .03)]
+            else:
+                h = 1.2 + (MAX_H - 1.2) * math.sqrt((n - 5) / max(1, mx - 5))
+                wd = 0.36
+                o.update(h=h, wd=wd)
+                o["parts"] = [(cx - wd, cx + wd, cy - wd, cy + wd, 0, h)]
+            objs.append(o)
+    return objs
 
 
 def render(counts, today, only_frame=None):
-    blds = build_city(counts)
+    objs = make_objects(counts)
     total = sum(sum(r) for r in counts)
+    nk = {k: sum(1 for o in objs if o["kind"] == k) for k in ("tree", "shade", "building")}
     doy = today.timetuple().tm_yday
     hours = day_frames(doy)
 
-    # canvas layout -----------------------------------------------------------
-    cols, rows = WEEKS, len(CATEGORIES)
+    cols, rows = WEEKS, len(DAYS)
     corners = [project(x, y) for x in (0, cols) for y in (0, rows)]
-    minx = min(p[0] for p in corners)
-    maxx = max(p[0] for p in corners)
+    minx, maxx = min(p[0] for p in corners), max(p[0] for p in corners)
     miny = min(p[1] for p in corners) - MAX_H * A * ZS
-    maxy = max(p[1] for p in corners)
-    W, H = 920, 670
+    W, H = 920, 700
     ox = (W - (maxx - minx)) / 2 - minx
-    oy = 170 - miny  # leave room for the sky at the top
+    oy = 175 - miny
 
     def P(x, y, z=0.0):
         px, py = project(x, y, z)
@@ -247,7 +248,7 @@ def render(counts, today, only_frame=None):
     add(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
         f'font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">')
     add('<!-- Copyright (c) 2026 Pouya Shaeri. All rights reserved. Do not copy or reuse without permission. -->')
-    add('<title>Commit City: my last 26 weeks of commits as an isometric city with sun and shadows</title>')
+    add('<title>Commit City: my commits as trees, shade structures and buildings, with sun and shadows</title>')
     add('<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1730"/>'
         '<stop offset="1" stop-color="#1b2a4a"/></linearGradient>'
         '<radialGradient id="glow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/>'
@@ -256,67 +257,53 @@ def render(counts, today, only_frame=None):
         + "".join(f'<stop offset="{(t - 15) / 61:.2f}" stop-color="{ramp(t, 1.0)}"/>' for t, _ in RAMP)
         + '</linearGradient></defs>')
     add(f'<rect width="{W}" height="{H}" rx="14" fill="url(#sky)"/>')
-    # a few static stars
     rnd = random.Random(3)
     for _ in range(40):
         add(f'<circle cx="{rnd.uniform(10, W - 10):.0f}" cy="{rnd.uniform(8, 120):.0f}" r="{rnd.choice([.6, .8, 1.1])}" fill="#fff" opacity="{rnd.uniform(.15, .5):.2f}"/>')
-
-    # title
     add('<text x="28" y="40" fill="#e6edf3" font-size="20" font-weight="700">Commit City</text>')
     add(f'<text x="28" y="62" fill="#8b949e" font-size="12">{total} commits · last {WEEKS} weeks · '
-        f'sun &amp; shadows: Phoenix, {today.strftime("%b %d")}</text>')
+        f'{nk["tree"]} trees · {nk["shade"]} shade structures · {nk["building"]} buildings</text>')
 
-    # sun arc + moving sun
     arc_cx, arc_rx, arc_y0, arc_ry = W / 2, 330, 140, 62
     add(f'<path d="M {arc_cx - arc_rx} {arc_y0} Q {arc_cx} {arc_y0 - 2 * arc_ry} {arc_cx + arc_rx} {arc_y0}" '
         f'fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-dasharray="3 5"/>')
-    sx, sy = [], []
-    for i, h in enumerate(hours):
-        el, az = sun_position(doy, h)
-        f = i / (FRAMES - 1)
-        sx.append(arc_cx - arc_rx + 2 * arc_rx * f)
-        sy.append(arc_y0 - 2 * (1 - (2 * f - 1) ** 2) * arc_ry / 2 * (1 if True else 0) * 1.0 + 0)
-    # quadratic bezier y at parameter f is arc_y0 - 2*arc_ry*2*f*(1-f)/... keep it matching the dashed arc:
+    sx = [arc_cx - arc_rx + 2 * arc_rx * i / (FRAMES - 1) for i in range(FRAMES)]
     sy = [arc_y0 - 4 * arc_ry * (i / (FRAMES - 1)) * (1 - i / (FRAMES - 1)) for i in range(FRAMES)]
     if only_frame is None:
-        vx = ";".join(f"{v:.1f}" for v in sx)
-        vy = ";".join(f"{v:.1f}" for v in sy)
-        add(f'<g><circle r="26" fill="url(#glow)"><animate attributeName="cx" values="{vx}" dur="{LOOP_SECONDS}s" repeatCount="indefinite"/>'
-            f'<animate attributeName="cy" values="{vy}" dur="{LOOP_SECONDS}s" repeatCount="indefinite"/></circle>'
-            f'<circle r="8" fill="#ffd166"><animate attributeName="cx" values="{vx}" dur="{LOOP_SECONDS}s" repeatCount="indefinite"/>'
-            f'<animate attributeName="cy" values="{vy}" dur="{LOOP_SECONDS}s" repeatCount="indefinite"/></circle></g>')
+        vx, vy = ";".join(f"{v:.1f}" for v in sx), ";".join(f"{v:.1f}" for v in sy)
+        anim = lambda r, fill: (f'<circle r="{r}" fill="{fill}"><animate attributeName="cx" values="{vx}" dur="{LOOP_SECONDS}s" repeatCount="indefinite"/>'
+                                f'<animate attributeName="cy" values="{vy}" dur="{LOOP_SECONDS}s" repeatCount="indefinite"/></circle>')
+        add(anim(26, "url(#glow)") + anim(8, "#ffd166"))
     else:
         add(f'<circle cx="{sx[only_frame]:.1f}" cy="{sy[only_frame]:.1f}" r="26" fill="url(#glow)"/>'
             f'<circle cx="{sx[only_frame]:.1f}" cy="{sy[only_frame]:.1f}" r="8" fill="#ffd166"/>')
 
-    # frames: ground + shadows + readout --------------------------------------
     ground = poly([(0, 0, 0), (cols, 0, 0), (cols, rows, 0), (0, rows, 0)])
     frame_ids = range(FRAMES) if only_frame is None else [only_frame]
     for i in frame_ids:
         hour = hours[i]
         el, az = sun_position(doy, hour)
-        el_c = max(el, 12.0)  # cap shadow length near sunrise/sunset
-        toward = (math.sin(math.radians(az)), -math.cos(math.radians(az)))  # (east, south) unit vector to the sun
+        el_c = max(el, 12.0)
+        toward = (math.sin(math.radians(az)), -math.cos(math.radians(az)))   # (east, south) unit vector to the sun
         t_sun, t_shade = mrt_sun(el), mrt_shade(el)
         add(f'<g id="f{i}"' + ('' if only_frame is not None else ' opacity="0"') + '>')
         add(f'<polygon points="{ground}" fill="{ramp(t_sun)}"/>')
         shadows = []
-        for b in blds:
-            x0, y0, x1, y1 = b["x0"], b["y0"], b["x0"] + FOOT, b["y0"] + FOOT
-            L = b["h"] / math.tan(math.radians(el_c))
-            dx, dy = -toward[0] * L, -toward[1] * L
-            base = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-            pts = hull(base + [(x + dx, y + dy) for x, y in base])
-            shadows.append(poly([(x, y, 0) for x, y in pts]))
-        add(f'<g fill="{ramp(t_shade, 0.8)}" opacity=".92">' + "".join(f'<polygon points="{s}"/>' for s in shadows) + '</g>')
+        for o in objs:
+            for (x0, x1, y0, y1, z0, z1) in o["parts"]:
+                base = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                pts = []
+                for z in (z0, z1):
+                    L = z / math.tan(math.radians(el_c))
+                    pts += [(x - toward[0] * L, y - toward[1] * L) for x, y in base]
+                shadows.append(poly([(x, y, 0) for x, y in hull(pts)]))
+        add(f'<g fill="{ramp(t_shade, 0.8)}" opacity=".92">' + "".join(f'<polygon points="{sh}"/>' for sh in shadows) + '</g>')
         hh, mm = int(hour), int((hour % 1) * 60)
         add(f'<text x="{W - 28}" y="40" text-anchor="end" fill="#e6edf3" font-size="18" font-weight="700">{hh:02d}:{mm:02d}</text>')
         add(f'<text x="{W - 28}" y="60" text-anchor="end" fill="#8b949e" font-size="12">sun {el:.0f}° · '
             f'<tspan fill="{ramp(t_sun, 1.0)}">sunlit ≈ {t_sun:.0f}°C</tspan> · '
             f'<tspan fill="{ramp(t_shade, 1.3)}">shade ≈ {t_shade:.0f}°C</tspan></text>')
         if only_frame is None:
-            begin = LOOP_SECONDS * i / FRAMES
-            # opacity 1 only inside this frame's slot of the loop
             kt = f"0;{i / FRAMES:.4f};{(i + 1) / FRAMES:.4f};1"
             vals = "0;1;0;0" if i < FRAMES - 1 else "0;1;1;1"
             if i == 0:
@@ -325,44 +312,60 @@ def render(counts, today, only_frame=None):
                 f'calcMode="discrete" keyTimes="{kt}" values="{vals}"/>')
         add('</g>')
 
-    # sky-view-factor overlay (static): cells hugged by tall neighbours are darker
-    height = {}
-    for b in blds:
-        height[(b["week"], b["cat"])] = b["h"]
-    for cy in range(rows):
-        for cx in range(cols):
-            s = sum(height.get((cx + dx, cy + dy), 0) for dx in (-1, 0, 1) for dy in (-1, 0, 1))
-            op = min(0.38, s * 0.035)
-            if op > 0.02:
-                add(f'<polygon points="{poly([(cx, cy, 0), (cx + 1, cy, 0), (cx + 1, cy + 1, 0), (cx, cy + 1, 0)])}" fill="#000" opacity="{op:.2f}"/>')
-    # faint grid
     for x in range(cols + 1):
-        add(f'<line x1="{P(x, 0).split(",")[0]}" y1="{P(x, 0).split(",")[1]}" x2="{P(x, rows).split(",")[0]}" y2="{P(x, rows).split(",")[1]}" stroke="#fff" stroke-opacity=".05"/>')
+        a, b = P(x, 0).split(","), P(x, rows).split(",")
+        add(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="#fff" stroke-opacity=".05"/>')
     for y in range(rows + 1):
-        add(f'<line x1="{P(0, y).split(",")[0]}" y1="{P(0, y).split(",")[1]}" x2="{P(cols, y).split(",")[0]}" y2="{P(cols, y).split(",")[1]}" stroke="#fff" stroke-opacity=".05"/>')
+        a, b = P(0, y).split(","), P(cols, y).split(",")
+        add(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="#fff" stroke-opacity=".05"/>')
 
-    # buildings, back to front -------------------------------------------------
-    for b in sorted(blds, key=lambda b: (b["x0"] + b["y0"], b["x0"])):
-        x0, y0, x1, y1, h = b["x0"], b["y0"], b["x0"] + FOOT, b["y0"] + FOOT, b["h"]
-        col = CATEGORIES[b["cat"]][1]
-        add(f'<g><title>{escape(CATEGORIES[b["cat"]][0])} · week {b["week"] + 1}/{WEEKS} · {b["n"]} commits</title>'
-            f'<polygon points="{poly([(x0, y1, 0), (x1, y1, 0), (x1, y1, h), (x0, y1, h)])}" fill="{shade_hex(col, .72)}"/>'
-            f'<polygon points="{poly([(x1, y0, 0), (x1, y1, 0), (x1, y1, h), (x1, y0, h)])}" fill="{shade_hex(col, .5)}"/>'
-            f'<polygon points="{poly([(x0, y0, h), (x1, y0, h), (x1, y1, h), (x0, y1, h)])}" fill="{col}"/></g>')
+    def box(x0, x1, y0, y1, z0, z1, col):
+        return (f'<polygon points="{poly([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)])}" fill="{shade_hex(col, .72)}"/>'
+                f'<polygon points="{poly([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)])}" fill="{shade_hex(col, .5)}"/>'
+                f'<polygon points="{poly([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])}" fill="{col}"/>')
 
-    # legend + MRT bar ---------------------------------------------------------
-    lx, ly = 28, H - 56
-    for i, (name, col, _) in enumerate(CATEGORIES):
-        x = lx + i * 150
-        add(f'<rect x="{x}" y="{ly}" width="11" height="11" rx="2" fill="{col}"/>'
-            f'<text x="{x + 17}" y="{ly + 10}" fill="#c9d1d9" font-size="11">{escape(name)}</text>')
+    def disc(x, y, z, rad, col):
+        px, py = P(x, y, z).split(",")
+        return f'<ellipse cx="{px}" cy="{py}" rx="{rad * A * 1.05:.1f}" ry="{rad * A * 0.95:.1f}" fill="{col}"/>'
+
+    for o in sorted(objs, key=lambda o: (o["cx"] + o["cy"], o["cx"])):
+        cx, cy = o["cx"], o["cy"]
+        tip = f'<title>{DAYS[o["r"]]} · week {o["w"] + 1}/{WEEKS} · {o["n"]} commit{"s" if o["n"] > 1 else ""} ({o["kind"]})</title>'
+        if o["kind"] == "tree":
+            rad, th = o["rad"], o["th"]
+            g = box(cx - .04, cx + .04, cy - .04, cy + .04, 0, th, "#8b5e34")
+            g += disc(cx, cy, th + rad * .8, rad, shade_hex(LEAF, .7)) + disc(cx - rad * .25, cy - rad * .25, th + rad * 1.0, rad * .78, LEAF)
+        elif o["kind"] == "shade":
+            sz, hs = o["sz"], o["hs"]
+            h2 = sz / 2 - .04
+            g = "".join(f'<line x1="{P(cx + dx * h2, cy + dy * h2, 0).split(",")[0]}" y1="{P(cx + dx * h2, cy + dy * h2, 0).split(",")[1]}" '
+                        f'x2="{P(cx + dx * h2, cy + dy * h2, hs).split(",")[0]}" y2="{P(cx + dx * h2, cy + dy * h2, hs).split(",")[1]}" stroke="#aab4c0" stroke-width="1.6"/>'
+                        for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+            g += box(cx - sz / 2, cx + sz / 2, cy - sz / 2, cy + sz / 2, hs - .03, hs + .03, SHADE_C)
+        else:
+            h, wd = o["h"], o["wd"]
+            g = box(cx - wd, cx + wd, cy - wd, cy + wd, 0, h, BLDG)
+            for k in range(1, int(h * 2.4)):                       # lit window rows on the two visible faces
+                z = k / 2.4
+                if z < h - .1:
+                    g += (f'<line x1="{P(cx - wd * .7, cy + wd, z).split(",")[0]}" y1="{P(cx - wd * .7, cy + wd, z).split(",")[1]}" '
+                          f'x2="{P(cx + wd * .7, cy + wd, z).split(",")[0]}" y2="{P(cx + wd * .7, cy + wd, z).split(",")[1]}" stroke="#ffe29a" stroke-opacity=".55" stroke-width="1.4"/>')
+        add(f'<g>{tip}{g}</g>')
+
+    lx, ly = 28, H - 70
+    add(f'<text x="{lx}" y="{ly + 2}" fill="#8b949e" font-size="11">each cell = one day (rows Mon→Sun, columns = weeks)</text>')
+    items = [("1–2 commits: tree", LEAF), ("3–5: shade structure", SHADE_C), ("6+: building", BLDG)]
+    for i, (name, col) in enumerate(items):
+        x = lx + i * 200
+        add(f'<rect x="{x}" y="{ly + 14}" width="11" height="11" rx="2" fill="{col}"/>'
+            f'<text x="{x + 17}" y="{ly + 24}" fill="#c9d1d9" font-size="11">{name}</text>')
     by = H - 28
     add(f'<text x="{lx}" y="{by + 9}" fill="#8b949e" font-size="11">illustrative MRT map</text>')
     add(f'<rect x="{lx + 150}" y="{by}" width="160" height="9" rx="4" fill="url(#bar)"/>')
     add(f'<text x="{lx + 150}" y="{by + 22}" fill="#8b949e" font-size="9">15°C</text>'
         f'<text x="{lx + 310}" y="{by + 22}" text-anchor="end" fill="#8b949e" font-size="9">76°C</text>')
     add(f'<text x="{W - 28}" y="{by + 9}" text-anchor="end" fill="#6e7681" font-size="10">'
-        f'height = commits per week · row = project type · toy model, not the validated VisionMRT physics</text>')
+        f'sun: Phoenix, {today.strftime("%b %d")} · toy model, not the validated VisionMRT physics</text>')
     add('</svg>')
     return "\n".join(out)
 
@@ -385,12 +388,12 @@ def main():
             print(f"commit_city: could not fetch commits ({e}); leaving existing SVG untouched", file=sys.stderr)
             return 0
     if args.json:
-        monday = (today - timedelta(days=today.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = week_start(today)
         data = {
             "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "user": USER, "weeks": WEEKS, "lat": LAT, "lon": -112.0116,
-            "weekStarts": [(monday - timedelta(weeks=WEEKS - 1 - i)).strftime("%Y-%m-%d") for i in range(WEEKS)],
-            "categories": [{"name": n, "color": c} for n, c, _ in CATEGORIES],
+            "weekStarts": [(start + timedelta(weeks=i)).strftime("%Y-%m-%d") for i in range(WEEKS)],
+            "days": DAYS, "treeMax": TREE_MAX, "shadeMax": SHADE_MAX,
             "counts": counts, "messages": msgs, "demo": bool(args.demo),
         }
         os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
