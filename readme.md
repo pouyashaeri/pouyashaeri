@@ -17,7 +17,7 @@ I design and build intelligent systems that combine data-driven learning with sc
 
 <p>
 My contributions, built as a city: a day with 1-2 contributions grows a tree, 3-5 a shade structure, 6+ a building. A real sun crosses the sky, everything casts ray-traced shadows, and the ground shows how hot it feels. <a href="https://pouyashaeri.github.io/pouyashaeri/">Open the live 3D version.</a>
-<br>
+<br><br>
 <a href="https://pouyashaeri.github.io/pouyashaeri/"><img src="https://raw.githubusercontent.com/pouyashaeri/pouyashaeri/media/commit-city-3d.webp" alt="Commit City in 3D: my contributions as trees, shade structures and buildings, with ray-traced sun shadows and air temperature versus MRT. Click to explore it live." width="100%" /></a>
 </p>
 
