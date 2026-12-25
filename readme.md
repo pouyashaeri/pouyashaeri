@@ -7,7 +7,14 @@ I design and build intelligent systems that combine data-driven learning with sc
 
 ## Areas of Expertise
 
-<img src="assets/expertise.svg" alt="Areas of expertise: machine learning and deep learning, data mining and big data, multimodal data fusion, physics-informed neural networks, full-stack development, scientific computing and modeling" width="100%" />
+<p>
+  <img src="https://img.shields.io/badge/AI-Machine_Learning_%26_Deep_Learning-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white&labelColor=0d1117" alt="AI: Machine Learning & Deep Learning" />
+  <img src="https://img.shields.io/badge/DATA-Data_Mining_%26_Big_Data_Processing-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white&labelColor=0d1117" alt="DATA: Data Mining & Big Data Processing" />
+  <img src="https://img.shields.io/badge/FUSION-Multimodal_Data_Fusion-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white&labelColor=0d1117" alt="FUSION: Multimodal Data Fusion" />
+  <img src="https://img.shields.io/badge/PHYSICS_%2B_AI-Physics--Informed_Neural_Networks-8957E5?style=for-the-badge&logo=jupyter&logoColor=white&labelColor=0d1117" alt="PHYSICS + AI: Physics-Informed Neural Networks" />
+  <img src="https://img.shields.io/badge/BUILD-Full--Stack_Software_Development-0A7EA4?style=for-the-badge&logo=react&logoColor=white&labelColor=0d1117" alt="BUILD: Full-Stack Software Development" />
+  <img src="https://img.shields.io/badge/SCIENCE-Scientific_Computing_%26_Modeling-013243?style=for-the-badge&logo=scipy&logoColor=white&labelColor=0d1117" alt="SCIENCE: Scientific Computing & Modeling" />
+</p>
 
 ## Commit City
 
@@ -25,11 +32,30 @@ Every day is a lot: 1-2 contributions grow a tree, 3-5 a shade structure, 6+ a b
 
 ## Tech Stack
 
-<table>
-<tr><td><b>ML and vision</b></td><td><img src="https://skillicons.dev/icons?i=py,pytorch,tensorflow,sklearn,opencv&theme=dark" alt="Python, PyTorch, TensorFlow, scikit-learn, OpenCV" /></td></tr>
-<tr><td><b>Backend and infra</b></td><td><img src="https://skillicons.dev/icons?i=fastapi,flask,docker,kubernetes,git&theme=dark" alt="FastAPI, Flask, Docker, Kubernetes, Git" /></td></tr>
-<tr><td><b>Data and languages</b></td><td><img src="https://skillicons.dev/icons?i=mysql,mongodb,cpp,js,react,latex&theme=dark" alt="SQL, MongoDB, C++, JavaScript, React, LaTeX" /></td></tr>
-</table>
+<p>
+  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white&labelColor=0d1117" alt="Python" />
+  <img src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white&labelColor=0d1117" alt="PyTorch" />
+  <img src="https://img.shields.io/badge/TensorFlow-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white&labelColor=0d1117" alt="TensorFlow" />
+  <img src="https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white&labelColor=0d1117" alt="scikit-learn" />
+  <img src="https://img.shields.io/badge/OpenCV-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white&labelColor=0d1117" alt="OpenCV" />
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white&labelColor=0d1117" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Flask-3BABC3?style=for-the-badge&logo=flask&logoColor=white&labelColor=0d1117" alt="Flask" />
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white&labelColor=0d1117" alt="Docker" />
+  <img src="https://img.shields.io/badge/Kubernetes-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white&labelColor=0d1117" alt="Kubernetes" />
+  <img src="https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white&labelColor=0d1117" alt="Git" />
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/SQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white&labelColor=0d1117" alt="SQL" />
+  <img src="https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white&labelColor=0d1117" alt="MongoDB" />
+  <img src="https://img.shields.io/badge/C%2B%2B-00599C?style=for-the-badge&logo=cplusplus&logoColor=white&labelColor=0d1117" alt="C++" />
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black&labelColor=0d1117" alt="JavaScript" />
+  <img src="https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black&labelColor=0d1117" alt="React" />
+  <img src="https://img.shields.io/badge/LaTeX-008080?style=for-the-badge&logo=latex&logoColor=white&labelColor=0d1117" alt="LaTeX" />
+</p>
 
 ## GitHub Metrics
 
