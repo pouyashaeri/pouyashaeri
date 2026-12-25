@@ -471,11 +471,16 @@ def render_snake(counts, today, compact=False):
     cellpath += route(parent, cur, (x_hi, rows // 2)) if (x_hi, rows // 2) in dist else []
     M = len(cellpath) - 1
     render_snake.debug = dict(cellpath=cellpath, stage_end=stage_end, lv_at=lv_at, first_visit=first_visit)
-    ticks = M + N + 8
-    dur = ticks / RATE
-    eat_at = {c: first_visit[c] / ticks for c in first_visit}
+    ticks = M + N + 8                        # snake phase; then the eaten days grow back left to right, then the loop restarts
+    REG = 56
+    total = ticks + REG + 8
+    dur = total / RATE
+    eat_at = {c: first_visit[c] / total for c in first_visit}
+    order = sorted(first_visit, key=lambda c: (c[0], c[1]))
+    back_at = {c: (ticks + 2 + REG * k / max(1, len(order) - 1)) / total for k, c in enumerate(order)}
+    gone_at = (M + N + 1) / total
     base = pr(0, 0)
-    keytimes = ";".join(f"{t / ticks:.5f}" for t in range(ticks))
+    keytimes = ";".join(f"{t / total:.5f}" for t in range(total))
 
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial,sans-serif">',
          '<!-- Copyright (c) 2026 Pouya Shaeri. All rights reserved. -->',
@@ -498,8 +503,9 @@ def render_snake(counts, today, compact=False):
         t = eat_at.get((w, r))
         anim = ""
         if t is not None:
-            anim = (f'<animate attributeName="opacity" dur="{dur:.2f}s" repeatCount="indefinite" calcMode="discrete" '
-                    f'keyTimes="0;{t:.5f};1" values="1;0;0"/>')
+            b, e, f = back_at[(w, r)], .00001, .5 / total
+            anim = (f'<animate attributeName="opacity" dur="{dur:.2f}s" repeatCount="indefinite" '
+                    f'keyTimes="0;{t:.5f};{t + e:.5f};{b:.5f};{b + f:.5f};1" values="1;1;0;0;1;1"/>')
         o.append(f'<g><title>{DAYS[r]} · {n} contribution{"s" if n != 1 else ""}</title>{g}{anim}</g>')
     # the snake: N whole-cell segments, each jumping from cell to cell, one tick at a time
     def seg_shape(col, top):
@@ -514,11 +520,11 @@ def render_snake(counts, today, compact=False):
             ex = [(P(.30, .30, .42).split(",")), (P(.62, .30, .42).split(","))]
             eye = "".join(f'<circle cx="{e[0]}" cy="{e[1]}" r="2.2" fill="#fff"/><circle cx="{e[0]}" cy="{e[1]}" r="1" fill="#111"/>' for e in ex)
         vals = []
-        for t in range(ticks):
+        for t in range(total):
             cx, cy = cellpath[max(0, min(M, t - i))]
             px, py = pr(cx, cy)
             vals.append(f"{px - base[0]:.1f},{py - base[1]:.1f}")
-        o.append(f'<g>{seg_shape(palette[i], eye)}<animateTransform attributeName="transform" type="translate" calcMode="discrete" '
+        o.append(f'<g>{seg_shape(palette[i], eye)}<animate attributeName="opacity" dur="{dur:.2f}s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;{gone_at:.5f};1" values="1;0;0"/><animateTransform attributeName="transform" type="translate" calcMode="discrete" '
                  f'dur="{dur:.2f}s" repeatCount="indefinite" keyTimes="{keytimes}" values="{";".join(vals)}"/></g>')
     # legend
     lx, ly = (12, H - 14) if compact else (28, H - 30)
