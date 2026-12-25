@@ -1,7 +1,4 @@
-# Pouya Shaeri
-
-Machine Learning Specialist | Data Scientist | Software Developer
-
+<p align="center"><img src="assets/header.svg" alt="Pouya Shaeri: Machine Learning Specialist, Data Scientist, Software Developer" width="100%" /></p>
 
 I design and build intelligent systems that combine data-driven learning with scientific modeling. My work spans across machine learning, deep learning, environmental data analysis, and software engineering.
 

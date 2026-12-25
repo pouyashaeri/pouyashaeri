@@ -425,26 +425,55 @@ def render_snake(counts, today, compact=False):
     poly = lambda pts: " ".join(P(*p) for p in pts)
 
     # ---- Snake-game movement: one grid cell per tick, horizontal or vertical only ----
-    edible = []
-    for lv in (1, 2):                       # eat the quietest days first
-        cells = [(w, r) for r in range(rows) for w in range(cols) if level(counts[r][w]) == lv]
-        cells.sort(key=lambda c: (c[0], c[1] if c[0] % 2 == 0 else -c[1]))
-        edible += cells
+    # Stage 1 eats the quietest days, stage 2 the next level. Taller bars are WALLS: the snake never crosses them,
+    # it finds the shortest grid route around them (BFS) to the next edible day.
+    from collections import deque
     N = 10                                   # snake length in cells
     RATE = 14.0                              # ticks (cell moves) per second
-    cur = (-(N + 4), rows // 2)              # starts off-canvas on the left
-    cellpath = [cur]
-    head_tick = {}
-    for tgt in edible + [(cols + N + 4, rows // 2)]:
-        while cur[0] != tgt[0]:              # along the weeks first
-            cur = (cur[0] + (1 if tgt[0] > cur[0] else -1), cur[1]); cellpath.append(cur)
-        while cur[1] != tgt[1]:              # then along the days
-            cur = (cur[0], cur[1] + (1 if tgt[1] > cur[1] else -1)); cellpath.append(cur)
-        head_tick.setdefault(tgt, len(cellpath) - 1)
+    x_lo, x_hi, y_lo, y_hi = -(N + 4), cols + N + 4, -1, rows     # one free lane above and below the calendar
+    lv_at = lambda c: level(counts[c[1]][c[0]]) if 0 <= c[0] < cols and 0 <= c[1] < rows else 0
+
+    def bfs(src, wall_above):
+        dist, parent, dq = {src: 0}, {}, deque([src])
+        while dq:
+            c = dq.popleft()
+            for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                n = (c[0] + d[0], c[1] + d[1])
+                if n in dist or not (x_lo <= n[0] <= x_hi and y_lo <= n[1] <= y_hi) or lv_at(n) > wall_above:
+                    continue
+                dist[n] = dist[c] + 1; parent[n] = c; dq.append(n)
+        return dist, parent
+
+    def route(parent, src, dst):
+        seg, c = [], dst
+        while c != src:
+            seg.append(c); c = parent[c]
+        return seg[::-1]
+
+    cur = (x_lo, rows // 2)
+    cellpath, first_visit = [cur], {}
+    for stage in (1, 2):
+        targets = {(w, r) for r in range(rows) for w in range(cols) if level(counts[r][w]) == stage}
+        while targets:
+            dist, parent = bfs(cur, stage)
+            reach = [t for t in targets if t in dist]
+            if not reach:
+                break                         # fully walled in by taller bars: leave it
+            t = min(reach, key=lambda c: (dist[c], c[0], c[1]))
+            seg = route(parent, cur, t)
+            for j, c in enumerate(seg):
+                if c in targets:
+                    targets.discard(c); first_visit[c] = len(cellpath) + j
+            cellpath += seg
+            cur = t
+        stage_end = {**locals().get('stage_end', {}), stage: len(cellpath)}
+    dist, parent = bfs(cur, 2)
+    cellpath += route(parent, cur, (x_hi, rows // 2)) if (x_hi, rows // 2) in dist else []
     M = len(cellpath) - 1
+    render_snake.debug = dict(cellpath=cellpath, stage_end=stage_end, lv_at=lv_at, first_visit=first_visit)
     ticks = M + N + 8
     dur = ticks / RATE
-    eat_at = {c: head_tick[c] / ticks for c in edible}
+    eat_at = {c: first_visit[c] / ticks for c in first_visit}
     base = pr(0, 0)
     keytimes = ";".join(f"{t / ticks:.5f}" for t in range(ticks))
 
