@@ -7,12 +7,7 @@ I design and build intelligent systems that combine data-driven learning with sc
 
 ## Areas of Expertise
 
-- Machine Learning & Deep Learning
-- Data Mining & Big Data Processing
-- Multimodal Data Fusion
-- Physics-Informed Neural Networks
-- Full-Stack Software Development
-- Scientific Computing & Modeling
+<img src="assets/expertise.svg" alt="Areas of expertise: machine learning and deep learning, data mining and big data, multimodal data fusion, physics-informed neural networks, full-stack development, scientific computing and modeling" width="100%" />
 
 ## Commit City
 
@@ -30,11 +25,11 @@ Every day is a lot: 1-2 contributions grow a tree, 3-5 a shade structure, 6+ a b
 
 ## Tech Stack
 
-Python | PyTorch | TensorFlow | Scikit-learn | FastAPI | Flask 
-
-Docker | Kubernetes | Git | SQL | MongoDB  
-
-C++ | OpenCV | LaTeX | JavaScript | React
+<table>
+<tr><td><b>ML and vision</b></td><td><img src="https://skillicons.dev/icons?i=py,pytorch,tensorflow,sklearn,opencv&theme=dark" alt="Python, PyTorch, TensorFlow, scikit-learn, OpenCV" /></td></tr>
+<tr><td><b>Backend and infra</b></td><td><img src="https://skillicons.dev/icons?i=fastapi,flask,docker,kubernetes,git&theme=dark" alt="FastAPI, Flask, Docker, Kubernetes, Git" /></td></tr>
+<tr><td><b>Data and languages</b></td><td><img src="https://skillicons.dev/icons?i=mysql,mongodb,cpp,js,react,latex&theme=dark" alt="SQL, MongoDB, C++, JavaScript, React, LaTeX" /></td></tr>
+</table>
 
 ## GitHub Metrics
 
