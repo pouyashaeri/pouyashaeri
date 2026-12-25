@@ -29,7 +29,9 @@ A real sun crosses the sky, everything casts ray-traced shadows, and the ground 
 ### 👉 [**Open the interactive 3D version**](https://pouyashaeri.github.io/pouyashaeri/)
 Orbit, zoom, scrub the time of day and the date, hover a building to see its commits. The data refreshes every 3 hours through GitHub Actions.
 
-<a href="https://pouyashaeri.github.io/pouyashaeri/"><img src="assets/commit-city.svg" alt="Preview of Commit City, my commits as a city with sun and shadows. Click for the interactive 3D version." /></a>
+<a href="https://pouyashaeri.github.io/pouyashaeri/"><img src="https://raw.githubusercontent.com/pouyashaeri/pouyashaeri/media/commit-city-3d.webp" alt="Commit City in real 3D: my commits as trees, shade structures and buildings with ray-traced sun shadows, air temperature versus MRT. Click to explore it live." /></a>
+
+<sub>↑ Recorded from the live 3D page and refreshed every 3 hours. Click it to orbit, scrub the sun, and compare air temperature with MRT yourself.</sub>
 
 ## 🌡️ Air temperature is not what you feel
 
@@ -59,19 +61,6 @@ Python | PyTorch | TensorFlow | Scikit-learn | FastAPI | Flask
 Docker | Kubernetes | Git | SQL | MongoDB  
 
 C++ | OpenCV | LaTeX | JavaScript | React
-
-## 🌡️ Arizona Heat Reality - Live
-
-> Auto-updated every 2 hours via GitHub Actions · Data: [Open-Meteo](https://open-meteo.com) · Station: Phoenix Sky Harbor Airport
-
-![Arizona Weather Chart](weather.png)
-
-<!-- Current conditions summary (see weather.md for full table) -->
-📄 [View latest conditions →](weather.md)
-
-Because in Arizona, **air temperature is just a suggestion.**
-
----
 
 ## 📊 GitHub Metrics
 

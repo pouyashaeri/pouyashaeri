@@ -1,4 +1,4 @@
-name: GitHub Metrics + Arizona Heat
+name: GitHub Metrics
 
 on:
   schedule:
@@ -15,29 +15,11 @@ jobs:
   github-metrics:
     runs-on: ubuntu-latest
     permissions:
-      contents: write  # required to push weather files back to repo
+      contents: write
 
     steps:
       # 1️⃣ Checkout repo
       - uses: actions/checkout@v3
-
-      # 2️⃣ Install Python dependencies
-      - name: Install Python deps
-        run: pip install requests matplotlib
-
-      # 3️⃣ Generate weather chart and summary
-      - name: Fetch Arizona weather
-        run: python scripts/weather.py
-
-      # 4️⃣ Commit weather.png and weather.md back to repo
-      - name: Commit weather files
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add weather.png weather.md
-          git diff --cached --quiet || git commit -m "chore: update Arizona weather [skip ci]"
-          git pull --rebase
-          git push
 
       # 5️⃣ Generate GitHub metrics SVG
       - uses: lowlighter/metrics@latest

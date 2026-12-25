@@ -36,6 +36,11 @@
   select { background:#161b22; color:var(--fg); border:1px solid var(--bd); border-radius:6px; padding:3px 6px; font:inherit; }
   #foot { position:absolute; bottom:104px; left:12px; color:#9aa4af; font-size:11px; max-width:560px; background:var(--pan); border:1px solid var(--bd); border-radius:8px; padding:6px 10px; }
   #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:30px; }
+  body.rec #ctl, body.rec #foot, body.rec #tip { display:none !important; }
+  body.rec #title p:nth-of-type(2), body.rec #title p:nth-of-type(3) { display:none; }
+  body.rec #legend { display:none; }
+  body.rec #chartp { bottom:10px; right:10px; transform:scale(.82); transform-origin:bottom right; }
+  body.rec #read { transform:scale(.9); transform-origin:top right; }
   @media (max-width:760px){ #legend,#chartp{display:none} #ctl input[type=range]{width:150px} #foot{display:none} }
 </style>
 <script>
@@ -456,6 +461,20 @@ renderer.setAnimationLoop(() => {
   if (flow.visible) stepFlow(Math.min(dt, .05), now / 1000);
   controls.update(); renderer.render(scene, camera);
 });
+// ── hooks for the headless recorder (README animation): ?rec=1 ──
+if (qp.get('rec')) document.body.classList.add('rec');
+const daylight = (() => { let a = null, b = null; for (let t = 0; t < 24; t += .25) if (sunPos(date, t).el > 13 * rad) { if (a === null) a = t; b = t; } return [a ?? 9, b ?? 17]; })();
+window.__frame = (i, n) => {
+  grow = 1; blds.forEach(o => { o.mesh.scale.y = 1; });
+  const f = i / n, th = -0.9 + f * Math.PI * 2, R = 25, Hc = 14.5 + 3 * Math.sin(f * Math.PI * 2);
+  camera.position.set(cx + R * Math.sin(th), Hc, cz + R * Math.cos(th));
+  controls.target.set(cx, 0.4, cz + .4); controls.update();
+  $('split').value = .6 + .3 * Math.sin(f * Math.PI * 2); setMode(); divider.visible = false;   // the air | MRT divider sweeps back and forth
+  hour = daylight[0] + (daylight[1] - daylight[0]) * (0.5 - 0.5 * Math.cos(f * Math.PI * 2));   // sun rises, peaks, and returns
+  $('time').value = hour; apply(); dirty = false;
+  stepFlow(.05, i * .3);
+  renderer.render(scene, camera);
+};
 window.__ready = true;
 </script>
 </body>
