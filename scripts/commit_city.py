@@ -429,7 +429,7 @@ def render_snake(counts, today, compact=False):
     # it finds the shortest grid route around them (BFS) to the next edible day.
     from collections import deque
     N = 10                                   # snake length in cells
-    RATE = 21.0                              # ticks (cell moves) per second
+    RATE = 18.9                              # ticks (cell moves) per second
     x_lo, x_hi, y_lo, y_hi = -(N + 4), cols + N + 4, -1, rows     # one free lane above and below the calendar
     lv_at = lambda c: level(counts[c[1]][c[0]]) if 0 <= c[0] < cols and 0 <= c[1] < rows else 0
 
@@ -472,7 +472,7 @@ def render_snake(counts, today, compact=False):
     M = len(cellpath) - 1
     render_snake.debug = dict(cellpath=cellpath, stage_end=stage_end, lv_at=lv_at, first_visit=first_visit)
     ticks = M + N + 8                        # snake phase; then the eaten days grow back left to right, then the loop restarts
-    REG = 42
+    REG = 38
     total = ticks + REG + 8
     dur = total / RATE
     eat_at = {c: first_visit[c] / total for c in first_visit}
