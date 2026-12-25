@@ -397,18 +397,20 @@ def render(counts, today, only_frame=None):
     return "\n".join(out)
 
 
-def render_snake(counts, today):
+def render_snake(counts, today, compact=False):
     """Isometric contribution calendar (green bars, like GitHub) with a snake that eats the low-contribution days.
 
     Pure SVG + SMIL, so it plays inside a README. Cells with contributions in the lower half of all active days
     are eaten (lowest first); the tall bars stay.
     """
-    A_, cols, rows = 14.0, WEEKS, len(DAYS)
+    A_, cols, rows = (6.9 if compact else 14.0), WEEKS, len(DAYS)
+    BG, FG, MUTED, TILE_GAP = ("#ffffff", "#0969da", "#57606a", "#ffffff") if compact else ("#0d1117", "#e6edf3", "#8b949e", "#0d1117")
     vals = sorted(n for r in counts for n in r if n > 0)
     q = lambda f: vals[min(len(vals) - 1, int(f * len(vals)))] if vals else 1
     q1, q2, q3 = q(.25), q(.5), q(.75)
     level = lambda n: 0 if n <= 0 else 1 if n <= q1 else 2 if n <= q2 else 3 if n <= q3 else 4
-    GREENS = {0: "#1b2230", 1: "#0e4429", 2: "#006d32", 3: "#26a641", 4: "#39d353"}
+    GREENS = ({0: "#ebedf0", 1: "#9be9a8", 2: "#40c463", 3: "#30a14e", 4: "#216e39"} if compact
+              else {0: "#1b2230", 1: "#0e4429", 2: "#006d32", 3: "#26a641", 4: "#39d353"})
     mx = max(1, max(max(r) for r in counts))
     hgt = lambda n: 0.0 if n <= 0 else 0.14 + 2.6 * math.sqrt(n / mx)
 
@@ -416,9 +418,9 @@ def render_snake(counts, today):
         return ((x - y) * A_, (x + y) * A_ * 0.5 - z * A_)
 
     xs = [pr(x, y)[0] for x in (0, cols) for y in (0, rows)]
-    W, H = 920, 625
+    W, H = (480, 292) if compact else (920, 625)
     ox = (W - (max(xs) - min(xs))) / 2 - min(xs)
-    oy = 100 + 2.8 * A_
+    oy = (46 + 2.8 * A_) if compact else (100 + 2.8 * A_)
     P = lambda x, y, z=0.0: f"{pr(x, y, z)[0] + ox:.1f},{pr(x, y, z)[1] + oy:.1f}"
     poly = lambda pts: " ".join(P(*p) for p in pts)
 
@@ -448,10 +450,14 @@ def render_snake(counts, today):
 
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial,sans-serif">',
          '<!-- Copyright (c) 2026 Pouya Shaeri. All rights reserved. -->',
-         f'<rect width="{W}" height="{H}" rx="14" fill="#0d1117"/>',
-         f'<text x="28" y="42" fill="#e6edf3" font-size="20" font-weight="700">Contributions</text>',
-         f'<text x="28" y="66" fill="#8b949e" font-size="13">{sum(map(sum, counts))} in the last year · the snake eats the quiet days first</text>']
-    o.append("".join(f'<polygon points="{poly([(w, r, 0), (w + 1, r, 0), (w + 1, r + 1, 0), (w, r + 1, 0)])}" fill="{GREENS[0]}" stroke="#0d1117" stroke-width=".6"/>'
+         f'<rect width="{W}" height="{H}" rx="{0 if compact else 14}" fill="{BG}"/>']
+    if compact:
+        o.append(f'<text x="12" y="22" fill="{FG}" font-size="14">Contributions calendar</text>')
+        o.append(f'<text x="12" y="38" fill="{MUTED}" font-size="10.5">{sum(map(sum, counts))} in the last year · the snake eats the quiet days first</text>')
+    else:
+        o.append(f'<text x="28" y="42" fill="{FG}" font-size="20" font-weight="700">Contributions</text>')
+        o.append(f'<text x="28" y="66" fill="{MUTED}" font-size="13">{sum(map(sum, counts))} in the last year · the snake eats the quiet days first</text>')
+    o.append("".join(f'<polygon points="{poly([(w, r, 0), (w + 1, r, 0), (w + 1, r + 1, 0), (w, r + 1, 0)])}" fill="{GREENS[0]}" stroke="{TILE_GAP}" stroke-width=".6"/>'
                       for r in range(rows) for w in range(cols)))
     cells = sorted(((w, r) for r in range(rows) for w in range(cols) if counts[r][w] > 0), key=lambda c: (c[0] + c[1], c[0]))
     for w, r in cells:
@@ -486,11 +492,15 @@ def render_snake(counts, today):
         o.append(f'<g>{seg_shape(palette[i], eye)}<animateTransform attributeName="transform" type="translate" calcMode="discrete" '
                  f'dur="{dur:.2f}s" repeatCount="indefinite" keyTimes="{keytimes}" values="{";".join(vals)}"/></g>')
     # legend
-    lx, ly = 28, H - 30
-    o.append(f'<text x="{lx}" y="{ly + 4}" fill="#8b949e" font-size="11">fewer</text>')
+    lx, ly = (12, H - 14) if compact else (28, H - 30)
+    fs = 9 if compact else 11
+    sq = 9 if compact else 12
+    step = 12 if compact else 16
+    o.append(f'<text x="{lx}" y="{ly + 4}" fill="{MUTED}" font-size="{fs}">fewer</text>')
+    off = 30 if compact else 38
     for i in range(5):
-        o.append(f'<rect x="{lx + 38 + i * 16}" y="{ly - 6}" width="12" height="12" rx="2" fill="{GREENS[i]}"/>')
-    o.append(f'<text x="{lx + 38 + 5 * 16 + 4}" y="{ly + 4}" fill="#8b949e" font-size="11">more · bar height = contributions that day</text>')
+        o.append(f'<rect x="{lx + off + i * step}" y="{ly - sq / 2 - 1}" width="{sq}" height="{sq}" rx="2" fill="{GREENS[i]}"/>')
+    o.append(f'<text x="{lx + off + 5 * step + 4}" y="{ly + 4}" fill="{MUTED}" font-size="{fs}">more · bar height = contributions that day</text>')
     o.append("</svg>")
     return "\n".join(o)
 
@@ -501,6 +511,7 @@ def main():
     ap.add_argument("--frame", type=int, default=None, help="render one static frame (preview)")
     ap.add_argument("--out", default="assets/commit-city.svg")
     ap.add_argument("--snake", default=None, help="write the isometric contribution calendar with the snake")
+    ap.add_argument("--snake-small", default=None, help="write the compact white-background version for the metrics card")
     ap.add_argument("--json", default=None, help="also write the data for the interactive 3D page")
     args = ap.parse_args()
 
@@ -517,6 +528,10 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(args.snake)), exist_ok=True)
         with open(args.snake, "w", encoding="utf-8") as f:
             f.write(render_snake(counts, today))
+    if args.snake_small:
+        os.makedirs(os.path.dirname(os.path.abspath(args.snake_small)), exist_ok=True)
+        with open(args.snake_small, "w", encoding="utf-8") as f:
+            f.write(render_snake(counts, today, compact=True))
     if args.json:
         start = week_start(today)
         data = {

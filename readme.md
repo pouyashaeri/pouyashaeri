@@ -58,11 +58,9 @@ My contributions, built as a city: a day with 1-2 contributions grows a tree, 3-
 <table>
 <tr>
 <td valign="top" width="50%"><img src="metrics.svg" alt="GitHub metrics: profile, repositories, issues and pull requests" width="100%" /></td>
-<td valign="top" width="50%"><img src="metrics-activity.svg" alt="GitHub metrics: languages and contribution calendar" width="100%" /></td>
+<td valign="top" width="50%"><img src="metrics-activity.svg" alt="GitHub metrics: most used languages" width="100%" /><br><img src="assets/contributions-snake-small.svg" alt="Contribution calendar in isometric 3D: a snake crawls across the year and eats the days with the fewest contributions first." width="100%" /></td>
 </tr>
 </table>
-
-<img src="assets/contributions-snake.svg" alt="My contribution calendar in isometric 3D. A snake crawls across the year and eats the days with the fewest contributions first." width="100%" />
 
 ---
 
