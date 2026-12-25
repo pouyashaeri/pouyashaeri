@@ -32,7 +32,7 @@ jobs:
           plugin_traffic: yes
           plugin_followup: yes
 
-      # Card 2 (right): languages + yearly contribution calendar (shown side by side with card 1 in the README)
+      # Card 2 (right): languages (the contribution calendar is drawn by commit_city.py, with the snake)
       - uses: lowlighter/metrics@latest
         with:
           filename: metrics-activity.svg
@@ -44,5 +44,3 @@ jobs:
           plugin_languages_limit: 8
           plugin_languages_sections: most-used
           plugin_languages_details: percentage
-          plugin_isocalendar: yes
-          plugin_isocalendar_duration: full-year

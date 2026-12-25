@@ -62,6 +62,8 @@ Every day is a lot: 1-2 contributions grow a tree, 3-5 a shade structure, 6+ a b
 </tr>
 </table>
 
+<img src="assets/contributions-snake.svg" alt="My contribution calendar in isometric 3D. A snake crawls across the year and eats the days with the fewest contributions first." width="100%" />
+
 ---
 
 ## Contact
