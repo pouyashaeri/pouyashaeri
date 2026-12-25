@@ -9,7 +9,7 @@ on:
     paths: ["scripts/commit_city.py"]
 
 concurrency:
-  group: commit-city
+  group: repo-writes
   cancel-in-progress: false
 
 jobs:
