@@ -1,7 +1,7 @@
 """
 Copyright (c) 2026 Pouya Shaeri. All rights reserved. See LICENSE; no reuse without permission.
 
-Commit City -- turns your last 26 weeks of commits into an animated isometric city.
+Commit City -- turns your last 12 months of GitHub contributions (the profile counter) into an animated isometric city.
 
   * pure data: only commits authored by USER on GitHub are counted (no bots, no categories)
   * one cell per day (rows Mon..Sun, columns = weeks), like the contribution calendar
@@ -27,8 +27,8 @@ from xml.sax.saxutils import escape
 from datetime import datetime, timedelta, timezone
 
 USER = "pouyashaeri"
-WEEKS = 26
-DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+WEEKS = 53   # a rolling year, like the profile counter
+DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]   # same row order as the GitHub contribution graph
 LAT = 33.4342  # Phoenix Sky Harbor, same station as weather.py
 FRAMES = 25
 LOOP_SECONDS = 22
@@ -41,82 +41,87 @@ def kind_of(n):
 
 # ───────────────────────────── data ──────────────────────────────
 def week_start(today):
-    monday = (today - timedelta(days=today.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    return monday - timedelta(weeks=WEEKS - 1)
+    return year_start(today)
+
+
+def year_start(today):
+    """Sunday on/before today-364d: the first day of GitHub's own 'last year' contribution window."""
+    d = (today - timedelta(days=364)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return d - timedelta(days=(d.weekday() + 1) % 7)
 
 
 def fetch_counts(today):
-    """counts[weekday][week] = commits that day (Phoenix time), plus a few messages per cell.
+    """counts[weekday][week] = contributions that day, EXACTLY what the profile counter shows.
 
-    Repos are DISCOVERED through GitHub's own contribution data (so organisation repos such as
-    NCAR/*, Open-Thermal/*, SHaDE-Lab/* are included, exactly like the profile graph), then every
-    commit authored by USER in those repos is counted once. Private-repo commits are counted when
-    the token can see them, but their messages are never published.
+    Daily numbers come from GitHub's own contribution calendar for the last 365 days (the "N contributions
+    in the last year" figure, incl. private ones when the profile shows them). Commit messages for the
+    hover tooltips are best-effort: public repos only, discovered through the same contribution data.
     """
     import requests
 
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
-    headers = {"Accept": "application/vnd.github+json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    start = week_start(today)
-    since = (start - timedelta(days=2)).strftime("%Y-%m-%dT00:00:00Z")
+    if not token:
+        raise RuntimeError("no GH_TOKEN / GITHUB_TOKEN: the GraphQL contribution calendar needs one")
+    headers = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"}
+    start, first = week_start(today), year_start(today)
+    end = today.replace(hour=0, minute=0, second=0, microsecond=0)
 
-    def paged(url, params):
-        page = 1
-        while True:
-            r = requests.get(url, headers=headers, params={**params, "per_page": 100, "page": page}, timeout=30)
-            if r.status_code in (403, 404, 409, 451):  # no access / missing / empty repo
-                return
-            r.raise_for_status()
-            items = r.json()
-            if not items:
-                return
-            yield from items
-            if len(items) < 100:
-                return
-            page += 1
+    def gql(query, variables):
+        r = requests.post("https://api.github.com/graphql", headers=headers, json={"query": query, "variables": variables}, timeout=60)
+        r.raise_for_status()
+        j = r.json()
+        if j.get("errors"):
+            raise RuntimeError(j["errors"][0]["message"])
+        return j["data"]["user"]["contributionsCollection"]
 
-    private = {}   # full_name -> is_private
-    if token:
-        q = ("query($login:String!,$from:DateTime!,$to:DateTime!){user(login:$login){contributionsCollection(from:$from,to:$to)"
-             "{restrictedContributionsCount commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner isPrivate}}}}}")
-        mid = start + timedelta(weeks=WEEKS // 2)
-        end = today + timedelta(days=2)
-        for lo, hi in ((start - timedelta(days=2), mid), (mid, end)):
-            r = requests.post("https://api.github.com/graphql", headers=headers, timeout=30, json={
-                "query": q, "variables": {"login": USER, "from": lo.strftime("%Y-%m-%dT00:00:00Z"), "to": hi.strftime("%Y-%m-%dT00:00:00Z")}})
-            r.raise_for_status()
-            cc = (r.json().get("data") or {}).get("user", {}).get("contributionsCollection", {})
-            for e in cc.get("commitContributionsByRepository", []):
-                private[e["repository"]["nameWithOwner"]] = e["repository"]["isPrivate"]
-            hidden = cc.get("restrictedContributionsCount", 0)
-            if hidden:
-                print(f"commit_city: {hidden} contributions in this window are in repos the token cannot see", file=sys.stderr)
-    for r in paged(f"https://api.github.com/users/{USER}/repos", {"type": "owner"}):
-        private.setdefault(r["full_name"], r["private"])
-
+    iso = lambda d: d.strftime("%Y-%m-%dT00:00:00Z")
+    cal = gql("query($l:String!,$f:DateTime!,$t:DateTime!){user(login:$l){contributionsCollection(from:$f,to:$t){contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}",
+              {"l": USER, "f": iso(first), "t": iso(end + timedelta(days=1))})["contributionCalendar"]
     counts = [[0] * WEEKS for _ in DAYS]
-    msgs = {}
-    seen = set()
-    for full, is_private in sorted(private.items()):
-        n_repo = 0
-        for c in paged(f"https://api.github.com/repos/{full}/commits", {"author": USER, "since": since}):
-            if c["sha"] in seen:
+    for wk in cal["weeks"]:
+        for day in wk["contributionDays"]:
+            d = datetime.strptime(day["date"], "%Y-%m-%d")
+            if not first <= d <= end:
                 continue
-            seen.add(c["sha"])
-            when = datetime.strptime(c["commit"]["author"]["date"], "%Y-%m-%dT%H:%M:%SZ") - timedelta(hours=7)  # Phoenix
-            w = (when - start).days // 7
-            if not 0 <= w < WEEKS:
-                continue
-            d = when.weekday()
-            counts[d][w] += 1
-            n_repo += 1
-            if not is_private:
-                lst = msgs.setdefault(f"{d},{w}", [])
-                if len(lst) < 5:
-                    lst.append(f"{full.split('/')[1]}: " + c["commit"]["message"].splitlines()[0][:80])
-        print(f"commit_city: {full}{' (private)' if is_private else ''}: {n_repo}", file=sys.stderr)
+            w = (d - start).days // 7
+            if 0 <= w < WEEKS:
+                counts[(d.weekday() + 1) % 7][w] += day["contributionCount"]
+    print(f"commit_city: calendar total {cal['totalContributions']} (profile counter), mapped {sum(map(sum, counts))}", file=sys.stderr)
+
+    # ---- tooltips: commit messages from public repos (best effort) ----
+    msgs, repos = {}, set()
+    q = "query($l:String!,$f:DateTime!,$t:DateTime!){user(login:$l){contributionsCollection(from:$f,to:$t){commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner isPrivate}}}}}"
+    try:
+        lo = first
+        while lo <= end:
+            hi = min(lo + timedelta(weeks=13), end + timedelta(days=1))
+            for e in gql(q, {"l": USER, "f": iso(lo), "t": iso(hi)})["commitContributionsByRepository"]:
+                if not e["repository"]["isPrivate"]:
+                    repos.add(e["repository"]["nameWithOwner"])
+            lo = hi
+        seen = set()
+        for full in sorted(repos):
+            page = 1
+            while True:
+                r = requests.get(f"https://api.github.com/repos/{full}/commits", headers=headers, timeout=30,
+                                 params={"author": USER, "since": iso(first), "per_page": 100, "page": page})
+                if r.status_code != 200 or not r.json():
+                    break
+                for c in r.json():
+                    if c["sha"] in seen:
+                        continue
+                    seen.add(c["sha"])
+                    when = datetime.strptime(c["commit"]["author"]["date"], "%Y-%m-%dT%H:%M:%SZ") - timedelta(hours=7)
+                    w = (when - start).days // 7
+                    if 0 <= w < WEEKS:
+                        lst = msgs.setdefault(f"{(when.weekday() + 1) % 7},{w}", [])
+                        if len(lst) < 5:
+                            lst.append(f"{full.split('/')[1]}: " + c["commit"]["message"].splitlines()[0][:80])
+                if len(r.json()) < 100:
+                    break
+                page += 1
+    except Exception as e:  # tooltips are optional
+        print(f"commit_city: could not load commit messages ({e})", file=sys.stderr)
     return counts, msgs
 
 

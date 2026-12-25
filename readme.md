@@ -5,7 +5,7 @@ Machine Learning Specialist | Data Scientist | Software Developer
 
 I design and build intelligent systems that combine data-driven learning with scientific modeling. My work spans across machine learning, deep learning, environmental data analysis, and software engineering.
 
-## 🚀 Areas of Expertise
+## Areas of Expertise
 
 - Machine Learning & Deep Learning
 - Data Mining & Big Data Processing
@@ -14,47 +14,21 @@ I design and build intelligent systems that combine data-driven learning with sc
 - Full-Stack Software Development
 - Scientific Computing & Modeling
 
-## 🤓 Nerd & proud
+## Commit City
 
-Most people put a contribution graph on their profile. I put a **city** there.
+Most profiles have a contribution graph. Mine is a city.
 
-Why? Because I'm a nerd and I'm proud of it. My work is 3D modeling, shadow casting, and physics-based calculation of how hot a place *feels*. So my commits become **Commit City**, built from nothing but my own commits. Every day is a lot in the city (26 weeks across, Mon to Sun down):
+Every day is a lot: 1-2 contributions grow a tree, 3-5 a shade structure, 6+ a building. A real sun crosses the sky, everything casts ray-traced shadows, and the ground shows how hot it feels. [Open the live 3D version.](https://pouyashaeri.github.io/pouyashaeri/)
 
-- 🌳 **1–2 commits** → a tree
-- ⛱️ **3–5 commits** → a shade structure
-- 🏢 **6+ commits** → a building
+<a href="https://pouyashaeri.github.io/pouyashaeri/"><img src="https://raw.githubusercontent.com/pouyashaeri/pouyashaeri/media/commit-city-3d.webp" alt="Commit City in 3D: my contributions as trees, shade structures and buildings, with ray-traced sun shadows and air temperature versus MRT. Click to explore it live." /></a>
 
-A real sun crosses the sky, everything casts ray-traced shadows, and the ground lights up as a heat map. A busy week literally builds shade. Yes, my commit history is now a tiny urban-heat experiment.
+**Air temperature is not what you feel.** A thermometer measures the air. Your body also absorbs sunlight and the heat radiating off pavement and walls, and that total is the mean radiant temperature (MRT). Air barely changes across a street; MRT can drop tens of degrees in one step from sun into shade. The 3D page splits the ground into air | MRT so you can see the gap.
 
-### 👉 [**Open the interactive 3D version**](https://pouyashaeri.github.io/pouyashaeri/)
-Orbit, zoom, scrub the time of day and the date, hover a building to see its commits. The data refreshes every 3 hours through GitHub Actions.
+**The goal is more shade and cooler cities:** taller shade structures, smarter buildings, more trees. Shade is the biggest lever on MRT, and it is what my work is about (VisionMRT, PINN-based MRT, urban climate modeling, 3D reconstruction). Yes, my commit history is now an urban-heat experiment.
 
-<a href="https://pouyashaeri.github.io/pouyashaeri/"><img src="https://raw.githubusercontent.com/pouyashaeri/pouyashaeri/media/commit-city-3d.webp" alt="Commit City in real 3D: my commits as trees, shade structures and buildings with ray-traced sun shadows, air temperature versus MRT. Click to explore it live." /></a>
+<sub>The MRT here is a simplified illustration, not VisionMRT or a validated model. Related: [OpenThermal](https://open-thermal.github.io/) · [SHaDE Lab](https://shadelab.asu.edu/)</sub>
 
-<sub>↑ Recorded from the live 3D page and refreshed every 3 hours. Click it to orbit, scrub the sun, and compare air temperature with MRT yourself.</sub>
-
-## 🌡️ Air temperature is not what you feel
-
-The weather app says **42°C**. Standing on an unshaded Phoenix sidewalk, you feel something much worse. That gap is the whole point of my research.
-
-| | **Air temperature (Tₐ)** | **Mean Radiant Temperature (MRT)** |
-|---|---|---|
-| What it is | How hot the *air* is, measured in a shaded, ventilated box | The single uniform surface temperature that would give your body the *same radiant heat exchange* as the real surroundings |
-| What drives it | Weather, mixing, wind | The sun, the sky, hot pavement, sunlit walls, reflections |
-| Changes across a street? | Barely. Air mixes, so it is smooth | **Hugely.** Step from sun into shade and it can drop by tens of degrees |
-| Feeds into | The forecast | Human heat-stress indices like UTCI and PET |
-
-Air is smooth and slow. Radiation is sharp: one shadow edge and you are in a different thermal world. That is why the 3D page has a **Split: air | MRT** view, with the same colour scale on both halves. The air-temperature side is calm and almost uniform, with particles drifting in the real wind. The MRT side is full of sunlit and shaded patches cast by the buildings. The chart in the corner draws both curves across the day, and the orange area between them is the heat you feel beyond what the thermometer says.
-
-> ⚠️ The MRT in Commit City is a **simplified radiation budget** (ray-cast direct sun, sky-view factor, longwave exchange). It illustrates the idea. It is not VisionMRT, SOLWEIG, or a validated model.
-
-## 🌳 The goal: a cooler city, made of shade
-
-The mission is simple: **work hard to maximize shade.** Taller shade structures, smarter building layouts, trees, canopies, and street geometry that put people in shadow when it matters, so the city gets cooler. Since MRT is controlled mostly by what sits between you and the sun, shade is the strongest lever we have. The projects I build, from VisionMRT-style 360° image analysis to PINN-based MRT modeling, urban climate modeling, and 3D reconstruction, all point at the same question: *where is the shade, how much does it cool, and how do we get more of it?*
-
-Related work: [OpenThermal](https://open-thermal.github.io/) · [SHaDE Lab](https://shadelab.asu.edu/)
-
-## 🧠 Tech Stack
+## Tech Stack
 
 Python | PyTorch | TensorFlow | Scikit-learn | FastAPI | Flask 
 
@@ -62,13 +36,18 @@ Docker | Kubernetes | Git | SQL | MongoDB
 
 C++ | OpenCV | LaTeX | JavaScript | React
 
-## 📊 GitHub Metrics
+## GitHub Metrics
 
-<img src="metrics.svg" alt="GitHub Metrics" />
+<table>
+<tr>
+<td valign="top" width="50%"><img src="metrics.svg" alt="GitHub metrics: profile, repositories, issues and pull requests" width="100%" /></td>
+<td valign="top" width="50%"><img src="metrics-activity.svg" alt="GitHub metrics: languages and contribution calendar" width="100%" /></td>
+</tr>
+</table>
 
 ---
 
-## 📬 Contact
+## Contact
 
 - LinkedIn: https://linkedin.com/in/pouyashaeri
 - Website: https://pouyashaeri.github.io

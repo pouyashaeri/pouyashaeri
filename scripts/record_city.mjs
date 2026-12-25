@@ -11,7 +11,7 @@ const browser = await chromium.launch({
   channel: channel || undefined,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-sandbox'],
 });
-const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
+const page = await browser.newPage({ viewport: { width: 1100, height: 650 }, deviceScaleFactor: 1.6 });
 page.on('pageerror', e => console.error('page error:', e.message));
 await page.goto(url, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__ready && window.__frame, null, { timeout: 120000 });
