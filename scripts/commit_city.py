@@ -46,11 +46,16 @@ def week_start(today):
 
 
 def fetch_counts(today):
-    """counts[weekday][week] = commits that day (Phoenix time), plus a few messages per cell."""
+    """counts[weekday][week] = commits that day (Phoenix time), plus a few messages per cell.
+
+    Repos are DISCOVERED through GitHub's own contribution data (so organisation repos such as
+    NCAR/*, Open-Thermal/*, SHaDE-Lab/* are included, exactly like the profile graph), then every
+    commit authored by USER in those repos is counted once. Private-repo commits are counted when
+    the token can see them, but their messages are never published.
+    """
     import requests
 
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
-    include_private = os.environ.get("INCLUDE_PRIVATE", "").lower() in ("1", "true", "yes")
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -61,7 +66,7 @@ def fetch_counts(today):
         page = 1
         while True:
             r = requests.get(url, headers=headers, params={**params, "per_page": 100, "page": page}, timeout=30)
-            if r.status_code in (404, 409):  # missing / empty repo
+            if r.status_code in (403, 404, 409, 451):  # no access / missing / empty repo
                 return
             r.raise_for_status()
             items = r.json()
@@ -72,29 +77,46 @@ def fetch_counts(today):
                 return
             page += 1
 
+    private = {}   # full_name -> is_private
+    if token:
+        q = ("query($login:String!,$from:DateTime!,$to:DateTime!){user(login:$login){contributionsCollection(from:$from,to:$to)"
+             "{restrictedContributionsCount commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner isPrivate}}}}}")
+        mid = start + timedelta(weeks=WEEKS // 2)
+        end = today + timedelta(days=2)
+        for lo, hi in ((start - timedelta(days=2), mid), (mid, end)):
+            r = requests.post("https://api.github.com/graphql", headers=headers, timeout=30, json={
+                "query": q, "variables": {"login": USER, "from": lo.strftime("%Y-%m-%dT00:00:00Z"), "to": hi.strftime("%Y-%m-%dT00:00:00Z")}})
+            r.raise_for_status()
+            cc = (r.json().get("data") or {}).get("user", {}).get("contributionsCollection", {})
+            for e in cc.get("commitContributionsByRepository", []):
+                private[e["repository"]["nameWithOwner"]] = e["repository"]["isPrivate"]
+            hidden = cc.get("restrictedContributionsCount", 0)
+            if hidden:
+                print(f"commit_city: {hidden} contributions in this window are in repos the token cannot see", file=sys.stderr)
+    for r in paged(f"https://api.github.com/users/{USER}/repos", {"type": "owner"}):
+        private.setdefault(r["full_name"], r["private"])
+
     counts = [[0] * WEEKS for _ in DAYS]
     msgs = {}
-    repos = list(paged(f"https://api.github.com/users/{USER}/repos", {"type": "owner"}))
-    if include_private and token:
-        repos += [r for r in paged("https://api.github.com/user/repos", {"affiliation": "owner"}) if r["private"]]
     seen = set()
-    for repo in repos:
-        if repo["private"] and not include_private:
-            continue
-        for c in paged(f"https://api.github.com/repos/{repo['full_name']}/commits", {"author": USER, "since": since}):
+    for full, is_private in sorted(private.items()):
+        n_repo = 0
+        for c in paged(f"https://api.github.com/repos/{full}/commits", {"author": USER, "since": since}):
             if c["sha"] in seen:
                 continue
             seen.add(c["sha"])
-            msg = c["commit"]["message"]
             when = datetime.strptime(c["commit"]["author"]["date"], "%Y-%m-%dT%H:%M:%SZ") - timedelta(hours=7)  # Phoenix
             w = (when - start).days // 7
             if not 0 <= w < WEEKS:
                 continue
             d = when.weekday()
             counts[d][w] += 1
-            lst = msgs.setdefault(f"{d},{w}", [])
-            if len(lst) < 5:
-                lst.append(msg.splitlines()[0][:90])
+            n_repo += 1
+            if not is_private:
+                lst = msgs.setdefault(f"{d},{w}", [])
+                if len(lst) < 5:
+                    lst.append(f"{full.split('/')[1]}: " + c["commit"]["message"].splitlines()[0][:80])
+        print(f"commit_city: {full}{' (private)' if is_private else ''}: {n_repo}", file=sys.stderr)
     return counts, msgs
 
 

@@ -36,9 +36,15 @@
   select { background:#161b22; color:var(--fg); border:1px solid var(--bd); border-radius:6px; padding:3px 6px; font:inherit; }
   #foot { position:absolute; bottom:104px; left:12px; color:#9aa4af; font-size:11px; max-width:560px; background:var(--pan); border:1px solid var(--bd); border-radius:8px; padding:6px 10px; }
   #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:30px; }
+  #dial { top:172px; left:12px; padding:6px; }
+  #dial canvas { width:132px; height:132px; display:block; }
+  #dial .c { text-align:center; color:var(--mut); font-size:10px; }
+  #divlbl { position:absolute; pointer-events:none; transform:translate(-50%,-100%); white-space:nowrap; font-size:12px; font-weight:700; text-shadow:0 1px 4px #000; display:none; }
+  #divlbl .a { color:#8ec9ff; } #divlbl .m { color:#ffb36b; } #divlbl .bar { color:#fff; opacity:.7; margin:0 8px; }
   body.rec #ctl, body.rec #foot, body.rec #tip { display:none !important; }
   body.rec #title p:nth-of-type(2), body.rec #title p:nth-of-type(3) { display:none; }
   body.rec #legend { display:none; }
+  body.rec #dial { top:auto; bottom:10px; left:10px; }
   body.rec #chartp { bottom:10px; right:10px; transform:scale(.82); transform-origin:bottom right; }
   body.rec #read { transform:scale(.9); transform-origin:top right; }
   @media (max-width:760px){ #legend,#chartp{display:none} #ctl input[type=range]{width:150px} #foot{display:none} }
@@ -74,6 +80,8 @@ addEventListener("unhandledrejection", e => { const x = document.getElementById(
   <div style="display:flex;justify-content:space-between;color:var(--mut);font-size:10px;width:210px"><span>cool</span><span id="tmin"></span><span id="tmax"></span><span>hot</span></div>
 </div>
 <div id="chartp" class="panel"><div class="h" id="ch">air temperature vs MRT</div><canvas id="chart"></canvas></div>
+<div id="dial" class="panel"><canvas id="dialc"></canvas><div class="c" id="dialt">sun position</div></div>
+<div id="divlbl"><span class="a">◀ AIR TEMPERATURE</span><span class="bar">|</span><span class="m">MRT: what you feel ▶</span></div>
 <div id="tip" class="panel"></div>
 <div id="foot">MRT here is a simplified radiation-budget estimate (direct beam via ray casting, sky-view factor, longwave exchange). It illustrates the idea behind my SHaDE-lab work and is <b>not</b> VisionMRT, SOLWEIG, or a validated model.<br>© 2026 Pouya Shaeri. All rights reserved.</div>
 <div id="ctl" class="panel">
@@ -82,7 +90,7 @@ addEventListener("unhandledrejection", e => { const x = document.getElementById(
   <label>date <input id="date" type="date"></label>
   <label>ground <select id="mode"><option value="mrt">MRT</option><option value="air">Air temperature</option><option value="split" selected>Split: air | MRT</option></select></label>
   <label>divider <input id="split" type="range" min="0" max="1" step="0.005" value="0.35" style="width:120px"></label>
-  <label><input id="tFlow" type="checkbox" checked> air flow</label>
+  <label><input id="tFlow" type="checkbox"> wind particles</label>
   <label><input id="tLbl" type="checkbox" checked> labels</label>
   <button class="alt" id="now">Now (Phoenix)</button>
   <button class="alt" id="top">Top view</button>
@@ -330,7 +338,7 @@ const FX = [-5, COLS + 5], FZ = [-4, ROWS + 4];
 for (let i = 0; i < FN; i++) { fpos[i * 3] = FX[0] + Math.random() * (FX[1] - FX[0]); fpos[i * 3 + 1] = .15 + Math.random() * 3.3; fpos[i * 3 + 2] = FZ[0] + Math.random() * (FZ[1] - FZ[0]); }
 fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3));
 const flow = new THREE.Points(fgeo, new THREE.PointsMaterial({ size: .09, transparent: true, opacity: .75, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff }));
-scene.add(flow);
+scene.add(flow); flow.visible = false;
 function stepFlow(dt, t) {
   const to = (WIND.from + 180) * rad, sp = Math.max(.6, WIND.speed) * 1.1;      // visual speed, scaled up
   const vx = Math.sin(to) * sp, vz = -Math.cos(to) * sp;
@@ -380,9 +388,9 @@ function apply() {
   const day = S.el > 0;
   sun.intensity = day ? 3.2 * Math.min(1, Math.sin(S.el) * 3 + .05) : 0;
   sun.color.setHSL(.11, day ? Math.max(0, 1 - Math.sin(S.el) * 1.6) * .8 : 0, .85 + Math.min(1, Math.sin(Math.max(S.el, 0)) * 2) * .15);
-  hemi.intensity = day ? .25 + .45 * Math.min(1, Math.sin(S.el) * 3) : .12;
+  hemi.intensity = day ? .25 + .45 * Math.min(1, Math.sin(S.el) * 3) : .55;
   const f = Math.max(0, Math.min(1, (S.el / rad + 6) / 30));
-  const sky = new THREE.Color().lerpColors(new THREE.Color(0x05080f), new THREE.Color(0x6fa3e6), f);
+  const sky = new THREE.Color().lerpColors(new THREE.Color(0x0a1224), new THREE.Color(0x6fa3e6), f);
   const glow = day ? Math.max(0, .35 - Math.sin(S.el) * 3) : .9; glowMats.forEach(m => m.emissiveIntensity = glow);
   scene.background = sky; ground.material.color.setRGB(.2 + .12 * f, .22 + .12 * f, .26 + .12 * f);
   sunDisc.position.copy(sun.target.position).addScaledVector(v, 90); sunDisc.visible = S.el > -0.03;
@@ -392,7 +400,31 @@ function apply() {
   recompute(S, Ta);
   const [r, g, b] = rampRGB(Ta); airPlane.material.color.setRGB(r / 255, g / 255, b / 255);
   flow.material.color.setRGB(Math.min(1, r / 255 + .35), Math.min(1, g / 255 + .35), Math.min(1, b / 255 + .35));
-  drawChart(S, Ta);
+  drawChart(S, Ta); drawDial(S);
+  lastTa = Ta;
+}
+let lastTa = 0;
+function drawDial(S) {
+  const c = $('dialc'), dpr = Math.min(devicePixelRatio, 2), W = 132;
+  if (c.width !== W * dpr) { c.width = c.height = W * dpr; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W);
+  const cx0 = W / 2, R0 = W / 2 - 14, pos = (el, az) => [cx0 + Math.sin(az) * R0 * (1 - el / (Math.PI / 2)), cx0 - Math.cos(az) * R0 * (1 - el / (Math.PI / 2))];
+  g.strokeStyle = 'rgba(255,255,255,.18)'; g.fillStyle = '#8b949e'; g.font = '10px ui-monospace,monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  [1, .66, .33].forEach(f => { g.beginPath(); g.arc(cx0, cx0, R0 * f, 0, 7); g.stroke(); });
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => g.fillText(t, cx0 + Math.sin(a * rad) * (R0 + 8), cx0 - Math.cos(a * rad) * (R0 + 8)));
+  g.setLineDash([3, 3]); g.strokeStyle = 'rgba(255,209,102,.55)'; g.beginPath(); let first = true;
+  for (let t = 0; t <= 24; t += .25) { const p = sunPos(date, t); if (p.el < 0) continue; const [x, y] = pos(p.el, p.az); g[first ? 'moveTo' : 'lineTo'](x, y); first = false; }
+  g.stroke(); g.setLineDash([]);
+  if (S.el > -0.02) { const [x, y] = pos(Math.max(S.el, 0), S.az); const gr = g.createRadialGradient(x, y, 0, x, y, 13); gr.addColorStop(0, 'rgba(255,220,120,.95)'); gr.addColorStop(1, 'rgba(255,220,120,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill(); g.fillStyle = '#ffd166'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+  $('dialt').textContent = S.el > 0 ? `☀ ${(S.el / rad).toFixed(0)}° up · from ${['N','NE','E','SE','S','SW','W','NW'][Math.round(S.az / rad / 45) % 8]}` : '☾ sun below horizon';
+}
+const _v = new THREE.Vector3();
+function placeDivLabel() {
+  const el = $('divlbl'), on = $('mode').value === 'split';
+  el.style.display = on ? 'block' : 'none'; if (!on) return;
+  _v.set(+$('split').value * COLS, 3.3, ROWS / 2).project(camera);
+  el.style.left = ((_v.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - _v.y) / 2 * innerHeight) + 'px';
+  el.innerHTML = `<span class="a">◀ AIR ${lastTa.toFixed(0)}°C</span><span class="bar">|</span><span class="m">MRT: what you feel ▶</span>`;
 }
 function drawChart(S, Ta) {
   const cvs = $('chart'), dpr = Math.min(devicePixelRatio, 2), W = 380, H = 178;
@@ -459,21 +491,20 @@ renderer.setAnimationLoop(() => {
   if (playing) { hour += dt * 1.2; if (hour > 24) hour = 0; $('time').value = hour; dirty = true; }
   if (dirty) { dirty = false; apply(); }
   if (flow.visible) stepFlow(Math.min(dt, .05), now / 1000);
-  controls.update(); renderer.render(scene, camera);
+  controls.update(); renderer.render(scene, camera); placeDivLabel();
 });
 // ── hooks for the headless recorder (README animation): ?rec=1 ──
 if (qp.get('rec')) document.body.classList.add('rec');
 const daylight = (() => { let a = null, b = null; for (let t = 0; t < 24; t += .25) if (sunPos(date, t).el > 13 * rad) { if (a === null) a = t; b = t; } return [a ?? 9, b ?? 17]; })();
 window.__frame = (i, n) => {
   grow = 1; blds.forEach(o => { o.mesh.scale.y = 1; });
-  const f = i / n, th = -0.9 + f * Math.PI * 2, R = 25, Hc = 14.5 + 3 * Math.sin(f * Math.PI * 2);
+  const f = i / n, th = -0.55 + 0.42 * Math.sin(f * Math.PI * 2), R = 25, Hc = 15 + 1.6 * Math.sin(f * Math.PI * 2 + 1);
   camera.position.set(cx + R * Math.sin(th), Hc, cz + R * Math.cos(th));
   controls.target.set(cx, 0.4, cz + .4); controls.update();
-  $('split').value = .6 + .3 * Math.sin(f * Math.PI * 2); setMode(); divider.visible = false;   // the air | MRT divider sweeps back and forth
+  $('split').value = .42 + .3 * Math.sin(f * Math.PI * 2); setMode(); divider.visible = false;   // the air | MRT divider sweeps back and forth
   hour = daylight[0] + (daylight[1] - daylight[0]) * (0.5 - 0.5 * Math.cos(f * Math.PI * 2));   // sun rises, peaks, and returns
   $('time').value = hour; apply(); dirty = false;
-  stepFlow(.05, i * .3);
-  renderer.render(scene, camera);
+  renderer.render(scene, camera); placeDivLabel();
 };
 window.__ready = true;
 </script>
